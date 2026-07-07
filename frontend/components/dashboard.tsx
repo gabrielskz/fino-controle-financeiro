@@ -40,6 +40,8 @@ export function Dashboard({ user }: { user: User }) {
   const [saving, setSaving] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [settlementOpen, setSettlementOpen] = useState(false);
+  const [settlingMonth, setSettlingMonth] = useState(false);
   const [initialAmountCents, setInitialAmountCents] = useState(0);
 
   useEffect(() => {
@@ -76,9 +78,8 @@ export function Dashboard({ user }: { user: User }) {
   async function payAllExpenses() {
     const pending = data?.entries.filter((entry) => entry.kind === "expense" && entry.status === "pending") ?? [];
     if (!pending.length) return;
-    const total = pending.reduce((sum, entry) => sum + entry.amount_cents, 0);
-    if (!window.confirm(`Marcar ${pending.length} despesa(s), no total de ${formatCurrency(total)}, como pagas?`)) return;
-    try { await markMonthExpensesPaid(month); await reloadDashboard(); } catch (caught) { setError(errorMessage(caught)); }
+    setSettlingMonth(true);
+    try { await markMonthExpensesPaid(month); setSettlementOpen(false); await reloadDashboard(); } catch (caught) { setError(errorMessage(caught)); } finally { setSettlingMonth(false); }
   }
 
   async function removeEntry(entry: Entry) {
@@ -112,7 +113,7 @@ export function Dashboard({ user }: { user: User }) {
     <main className="min-w-0 px-4 pb-10 pt-4 sm:px-6 lg:px-8 lg:py-7 xl:px-10">
       <header className="mb-6 flex items-center justify-between gap-4 pr-14 sm:pr-16"><div className="flex min-w-0 items-center gap-3"><button onClick={() => setMobileNav(true)} className="rounded-xl border border-[#dcded6] bg-[#fbfbf8] p-2.5 lg:hidden"><Menu size={20} /></button><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#808781]">{heading.eyebrow}</p><h1 className="truncate text-2xl font-semibold tracking-[-0.035em] sm:mt-0.5 sm:text-[28px]">{heading.title}</h1></div></div><div className="flex shrink-0 items-center gap-2"><button type="button" onClick={() => setCalculatorOpen(true)} title="Abrir calculadora" aria-label="Abrir calculadora" className="flex h-11 w-11 items-center justify-center rounded-full border border-[#dcded6] bg-[#fbfbf8] text-[#56615b] panel-shadow"><Calculator size={20} /></button>{view === "overview" && <button onClick={() => openNew("expense")} className="flex items-center gap-2 rounded-full bg-[#17211c] px-3 py-2.5 text-sm font-bold text-white sm:px-5"><Plus size={18} /><span className="hidden sm:inline">Novo lançamento</span></button>}</div></header>
       {error && <div className="mb-5 flex items-center justify-between rounded-2xl border border-[#e7bdb7] bg-[#fff1ee] px-4 py-3 text-sm text-[#923d34]"><span>{error}</span><button onClick={() => setError("")}><X size={18} /></button></div>}
-      {view === "overview" && <Overview month={month} data={data} entries={entries} categories={categories} loading={loading} search={search} filter={filter} onSearch={setSearch} onFilter={setFilter} onMonth={changeMonth} onAdd={openNew} onEdit={(entry) => { setEditing(entry); setFormKind(entry.kind); setInitialAmountCents(0); setFormOpen(true); }} onDelete={removeEntry} onToggle={toggleStatus} onPayAll={() => void payAllExpenses()} />}
+      {view === "overview" && <Overview month={month} data={data} entries={entries} categories={categories} loading={loading} search={search} filter={filter} onSearch={setSearch} onFilter={setFilter} onMonth={changeMonth} onAdd={openNew} onEdit={(entry) => { setEditing(entry); setFormKind(entry.kind); setInitialAmountCents(0); setFormOpen(true); }} onDelete={removeEntry} onToggle={toggleStatus} onPayAll={() => setSettlementOpen(true)} />}
       {view === "categories" && <CategoriesView categories={categories} onCreate={async (name, kind, color) => { await addCategory(name, kind, color); }} onDelete={removeCategory} />}
       {view === "recurrences" && <RecurrencesView categories={categories} onCreateCategory={addCategory} onChanged={reloadDashboard} />}
       {view === "reports" && <ReportsView />}
@@ -120,6 +121,7 @@ export function Dashboard({ user }: { user: User }) {
     </main>
     {formOpen && <EntryForm month={month} entry={editing} initialKind={formKind} initialAmountCents={initialAmountCents} categories={categories} saving={saving} onClose={() => { setFormOpen(false); setEditing(null); setInitialAmountCents(0); }} onSave={saveEntry} onCreateCategory={addCategory} />}
     <CalculatorPanel open={calculatorOpen} onClose={() => setCalculatorOpen(false)} onCreateEntry={openNew} />
+    {settlementOpen && <MonthSettlementModal month={month} data={data} saving={settlingMonth} onClose={() => setSettlementOpen(false)} onConfirm={() => void payAllExpenses()} />}
   </div>;
 }
 
@@ -127,8 +129,47 @@ function Overview({ month, data, entries, categories, loading, search, filter, o
   const maxCategory = Math.max(...(data?.categories.map((item) => item.amount_cents) ?? [0]), 1);
   return <><div className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[#dedfd8] bg-[#fbfbf8]/80 p-2 panel-shadow sm:w-fit"><button onClick={() => onMonth(shiftMonth(month, -1))} className="rounded-xl p-2 hover:bg-[#e9eae4]"><ChevronLeft size={18} /></button><label className="relative flex min-w-[175px] items-center justify-center gap-2 px-1 text-sm font-bold"><CalendarDays size={17} /><span>{formatMonth(month)}</span><input type="month" value={month} onChange={(event) => event.target.value && onMonth(event.target.value)} className="absolute inset-0 cursor-pointer opacity-0" /></label><button onClick={() => onMonth(shiftMonth(month, 1))} className="rounded-xl p-2 hover:bg-[#e9eae4]"><ChevronRight size={18} /></button></div>
     <section className="mb-5 grid gap-4 xl:grid-cols-[1.3fr_1fr_1fr]"><div className="balance-grid rounded-[26px] bg-[#17231d] p-6 text-white panel-shadow sm:p-7"><div className="mb-7 flex justify-between"><span className="text-sm text-white/65">Saldo previsto</span><span className={`rounded-full px-3 py-1 text-xs font-bold ${data && data.balance_cents < 0 ? "bg-[#ef8c7d]/15 text-[#ffb5aa]" : "bg-[#d8ff65]/15 text-[#d8ff65]"}`}>{data && data.balance_cents < 0 ? "Atenção" : "No caminho"}</span></div><p className="text-3xl font-semibold tracking-[-0.045em] sm:text-[40px]">{loading ? "..." : formatCurrency(data?.balance_cents ?? 0)}</p><p className="mt-2 text-sm text-white/55">Receitas menos todas as despesas do mês</p></div><SummaryCard title="Receitas" value={data?.income_cents ?? 0} helper={`${formatCurrency(data?.pending_income_cents ?? 0)} a receber`} kind="income" onAdd={onAdd} /><SummaryCard title="Despesas" value={data?.expense_cents ?? 0} helper={`${formatCurrency(data?.pending_expense_cents ?? 0)} pendentes`} kind="expense" onAdd={onAdd} /></section>
-    <section className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.75fr)]"><div className="overflow-hidden rounded-[24px] border border-[#dedfd8] bg-[#fbfbf8] panel-shadow"><div className="border-b border-[#e3e4dd] p-5 sm:p-6"><div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div><h2 className="text-lg font-semibold">Lançamentos</h2><p className="mt-1 text-sm text-[#7b827d]">Tudo que entra e sai neste mês</p></div><div className="relative sm:w-64"><Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8a918c]" /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Buscar lançamento" className="w-full rounded-xl border border-[#dcded6] bg-white py-2.5 pl-10 pr-3 text-sm outline-none" /></div></div><div className="flex flex-wrap gap-2">{(["all", "pending", "expense", "income"] as Filter[]).map((item) => <button key={item} onClick={() => onFilter(item)} className={`rounded-full px-4 py-2 text-xs font-bold ${filter === item ? "bg-[#17211c] text-white" : "border border-[#dcded6] bg-white text-[#68706b]"}`}>{item === "all" ? "Todos" : item === "pending" ? "Pendentes" : item === "expense" ? "Despesas" : "Receitas"}</button>)}<button onClick={onPayAll} disabled={!data?.pending_expense_cents || loading} className="ml-auto flex items-center gap-2 rounded-full border border-[#b9c8bd] bg-[#e4f4ec] px-4 py-2 text-xs font-bold text-[#287055] disabled:cursor-not-allowed disabled:opacity-40"><CheckCheck size={15} /> Marcar despesas como pagas</button></div></div><div className="min-h-[360px]">{loading ? <LoadingRows /> : entries.length ? entries.map((entry) => <EntryRow key={entry.id} entry={entry} onEdit={() => onEdit(entry)} onDelete={() => void onDelete(entry)} onToggle={() => void onToggle(entry)} />) : <EmptyState onAdd={() => onAdd("expense")} />}</div></div>
+    <section className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.75fr)]"><div className="overflow-hidden rounded-[24px] border border-[#dedfd8] bg-[#fbfbf8] panel-shadow"><div className="border-b border-[#e3e4dd] p-5 sm:p-6"><div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div><h2 className="text-lg font-semibold">Lançamentos</h2><p className="mt-1 text-sm text-[#7b827d]">Tudo que entra e sai neste mês</p></div><div className="relative sm:w-64"><Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8a918c]" /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Buscar lançamento" className="w-full rounded-xl border border-[#dcded6] bg-white py-2.5 pl-10 pr-3 text-sm outline-none" /></div></div><div className="flex flex-wrap gap-2">{(["all", "pending", "expense", "income"] as Filter[]).map((item) => <button key={item} onClick={() => onFilter(item)} className={`rounded-full px-4 py-2 text-xs font-bold ${filter === item ? "bg-[#17211c] text-white" : "border border-[#dcded6] bg-white text-[#68706b]"}`}>{item === "all" ? "Todos" : item === "pending" ? "Pendentes" : item === "expense" ? "Despesas" : "Receitas"}</button>)}<button onClick={onPayAll} disabled={!data?.pending_expense_cents || loading} className="ml-auto flex items-center gap-2 rounded-full border border-[#b9c8bd] bg-[#e4f4ec] px-4 py-2 text-xs font-bold text-[#287055] disabled:cursor-not-allowed disabled:opacity-40"><CheckCheck size={15} /> Quitar despesas do mês</button></div></div><div className="min-h-[360px]">{loading ? <LoadingRows /> : entries.length ? entries.map((entry) => <EntryRow key={entry.id} entry={entry} onEdit={() => onEdit(entry)} onDelete={() => void onDelete(entry)} onToggle={() => void onToggle(entry)} />) : <EmptyState onAdd={() => onAdd("expense")} />}</div></div>
       <div className="space-y-5"><div className="rounded-[24px] border border-[#dedfd8] bg-[#fbfbf8] p-5 panel-shadow sm:p-6"><div className="mb-6 flex justify-between"><div><h2 className="text-lg font-semibold">Por categoria</h2><p className="mt-1 text-sm text-[#7b827d]">Onde seu dinheiro vai</p></div><Tags size={20} /></div><div className="space-y-5">{data?.categories.slice(0, 7).map((item) => { const color = categories.find((category) => category.kind === "expense" && category.name === item.category)?.color ?? "#d8ff65"; return <div key={item.category}><div className="mb-2 flex justify-between gap-3 text-sm"><span className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />{item.category}</span><strong>{formatCurrency(item.amount_cents)}</strong></div><div className="h-1.5 rounded-full bg-[#e8e9e3]"><div className="h-full rounded-full" style={{ width: `${Math.max(item.amount_cents / maxCategory * 100, 4)}%`, backgroundColor: color }} /></div></div>})}</div></div><div className="rounded-[24px] bg-[#d8ff65] p-6 text-[#17211c]"><div className="mb-5 flex h-10 w-10 items-center justify-center rounded-full bg-[#17211c] text-[#d8ff65]"><Check size={19} /></div><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#526228]">Progresso do mês</p><h3 className="mt-2 text-xl font-semibold text-[#17211c]">{data?.expense_cents ? Math.round(data.paid_expense_cents / data.expense_cents * 100) : 0}% das despesas pagas</h3><div className="mt-5 h-2 rounded-full bg-[#17211c]/15"><div className="h-full rounded-full bg-[#17211c]" style={{ width: `${data?.expense_cents ? data.paid_expense_cents / data.expense_cents * 100 : 0}%` }} /></div></div></div></section></>;
+}
+
+function MonthSettlementModal({ month, data, saving, onClose, onConfirm }: { month: string; data: DashboardData | null; saving: boolean; onClose: () => void; onConfirm: () => void }) {
+  const pendingCount = data?.entries.filter((entry) => entry.kind === "expense" && entry.status === "pending").length ?? 0;
+  const pendingTotal = data?.pending_expense_cents ?? 0;
+  const paidTotal = data?.paid_expense_cents ?? 0;
+  const expenseTotal = data?.expense_cents ?? 0;
+  const beforeProgress = expenseTotal ? Math.round(paidTotal / expenseTotal * 100) : 0;
+  const afterProgress = expenseTotal ? Math.round((paidTotal + pendingTotal) / expenseTotal * 100) : 0;
+
+  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#101b16]/55 backdrop-blur-[3px] sm:items-center sm:p-6">
+    <div className="w-full rounded-t-[28px] bg-[#fbfbf8] p-5 shadow-2xl sm:max-w-lg sm:rounded-[28px] sm:p-7">
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#7b827d]">Fechamento simples</p><h2 className="mt-1 text-2xl font-semibold">Quitar despesas de {formatMonth(month)}</h2></div>
+        <button onClick={onClose} disabled={saving} className="rounded-full border border-[#dedfd8] p-2 disabled:opacity-40"><X size={19} /></button>
+      </div>
+      <div className="rounded-2xl border border-[#dedfd8] bg-white p-4">
+        <div className="grid grid-cols-2 gap-3">
+          <SettlementInfo label="Despesas pendentes" value={`${pendingCount}`} />
+          <SettlementInfo label="Total a quitar" value={formatCurrency(pendingTotal)} highlight />
+          <SettlementInfo label="Já pago no mês" value={formatCurrency(paidTotal)} />
+          <SettlementInfo label="Saldo previsto" value={formatCurrency(data?.balance_cents ?? 0)} />
+        </div>
+        <div className="mt-5 rounded-2xl bg-[#f4f5ef] p-4">
+          <div className="mb-2 flex items-center justify-between text-sm"><span className="font-semibold">Progresso das despesas</span><span className="font-bold">{beforeProgress}% para {afterProgress}%</span></div>
+          <div className="h-2 rounded-full bg-[#dde1d9]"><div className="h-full rounded-full bg-[#17211c]" style={{ width: `${Math.min(afterProgress, 100)}%` }} /></div>
+        </div>
+      </div>
+      <p className="mt-4 rounded-2xl bg-[#fff7df] px-4 py-3 text-sm leading-relaxed text-[#7a5c18]">Essa ação não altera receitas nem valores dos lançamentos. Ela apenas marca todas as despesas pendentes deste mês como pagas.</p>
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button onClick={onClose} disabled={saving} className="rounded-2xl border border-[#d8dad3] px-5 py-3 text-sm font-bold disabled:opacity-40">Cancelar</button>
+        <button onClick={onConfirm} disabled={saving || !pendingTotal} className="flex items-center justify-center gap-2 rounded-2xl bg-[#17231d] px-6 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"><CheckCheck size={17} /> {saving ? "Quitando..." : "Confirmar quitação"}</button>
+      </div>
+    </div>
+  </div>;
+}
+
+function SettlementInfo({ label, value, highlight = false }: { label: string; value: string; highlight?: boolean }) {
+  return <div className={`rounded-2xl p-3 ${highlight ? "bg-[#e4f4ec]" : "bg-[#f4f5ef]"}`}><p className="text-xs font-bold uppercase tracking-[0.08em] text-[#7b827d]">{label}</p><p className={`mt-1 text-lg font-semibold ${highlight ? "text-[#287055]" : ""}`}>{value}</p></div>;
 }
 
 function Sidebar({ user, active, mobileOpen, onNavigate, onClose }: { user: User; active: AppView; mobileOpen: boolean; onNavigate: (view: AppView) => void; onClose: () => void }) {
