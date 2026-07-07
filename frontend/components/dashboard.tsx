@@ -138,25 +138,26 @@ function MonthSettlementModal({ month, data, saving, onClose, onConfirm }: { mon
   const pendingTotal = data?.pending_expense_cents ?? 0;
   const paidTotal = data?.paid_expense_cents ?? 0;
   const expenseTotal = data?.expense_cents ?? 0;
+  const balance = data?.balance_cents ?? 0;
   const beforeProgress = expenseTotal ? Math.round(paidTotal / expenseTotal * 100) : 0;
   const afterProgress = expenseTotal ? Math.round((paidTotal + pendingTotal) / expenseTotal * 100) : 0;
 
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#101b16]/55 backdrop-blur-[3px] sm:items-center sm:p-6">
-    <div className="w-full rounded-t-[28px] bg-[#fbfbf8] p-5 shadow-2xl sm:max-w-lg sm:rounded-[28px] sm:p-7">
+    <div className="w-full rounded-t-[28px] border border-[var(--line)] bg-[var(--panel)] p-5 text-[var(--ink)] shadow-2xl sm:max-w-lg sm:rounded-[28px] sm:p-7">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#7b827d]">Fechamento simples</p><h2 className="mt-1 text-2xl font-semibold">Quitar despesas de {formatMonth(month)}</h2></div>
         <button onClick={onClose} disabled={saving} className="rounded-full border border-[#dedfd8] p-2 disabled:opacity-40"><X size={19} /></button>
       </div>
-      <div className="rounded-2xl border border-[#dedfd8] bg-white p-4">
+      <div className="rounded-2xl border border-[var(--line)] bg-[var(--canvas)] p-4">
         <div className="grid grid-cols-2 gap-3">
           <SettlementInfo label="Despesas pendentes" value={`${pendingCount}`} />
-          <SettlementInfo label="Total a quitar" value={formatCurrency(pendingTotal)} highlight />
+          <SettlementInfo label="Total a quitar" value={formatCurrency(pendingTotal)} tone="expense" />
           <SettlementInfo label="Já pago no mês" value={formatCurrency(paidTotal)} />
-          <SettlementInfo label="Saldo previsto" value={formatCurrency(data?.balance_cents ?? 0)} />
+          <SettlementInfo label="Saldo previsto" value={formatCurrency(balance)} tone={balance < 0 ? "expense" : "income"} />
         </div>
-        <div className="mt-5 rounded-2xl bg-[#f4f5ef] p-4">
+        <div className="mt-5 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <div className="mb-2 flex items-center justify-between text-sm"><span className="font-semibold">Progresso das despesas</span><span className="font-bold">{beforeProgress}% para {afterProgress}%</span></div>
-          <div className="h-2 rounded-full bg-[#dde1d9]"><div className="h-full rounded-full bg-[#17211c]" style={{ width: `${Math.min(afterProgress, 100)}%` }} /></div>
+          <div className="h-2 rounded-full bg-[var(--line)]"><div className="h-full rounded-full bg-[var(--red)]" style={{ width: `${Math.min(afterProgress, 100)}%` }} /></div>
         </div>
       </div>
       <p className="mt-4 rounded-2xl bg-[#fff7df] px-4 py-3 text-sm leading-relaxed text-[#7a5c18]">Essa ação não altera receitas nem valores dos lançamentos. Ela apenas marca todas as despesas pendentes deste mês como pagas.</p>
@@ -168,8 +169,14 @@ function MonthSettlementModal({ month, data, saving, onClose, onConfirm }: { mon
   </div>;
 }
 
-function SettlementInfo({ label, value, highlight = false }: { label: string; value: string; highlight?: boolean }) {
-  return <div className={`rounded-2xl p-3 ${highlight ? "bg-[#e4f4ec]" : "bg-[#f4f5ef]"}`}><p className="text-xs font-bold uppercase tracking-[0.08em] text-[#7b827d]">{label}</p><p className={`mt-1 text-lg font-semibold ${highlight ? "text-[#287055]" : ""}`}>{value}</p></div>;
+function SettlementInfo({ label, value, tone = "neutral" }: { label: string; value: string; tone?: "neutral" | "expense" | "income" }) {
+  const color = tone === "expense" ? "var(--red)" : tone === "income" ? "var(--green)" : "var(--ink)";
+  const backgroundColor = tone === "expense"
+    ? "color-mix(in srgb, var(--red) 12%, var(--panel))"
+    : tone === "income"
+      ? "color-mix(in srgb, var(--green) 12%, var(--panel))"
+      : "var(--panel)";
+  return <div className="rounded-2xl border border-[var(--line)] p-3" style={{ backgroundColor }}><p className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--muted)]">{label}</p><p className="mt-1 text-lg font-semibold" style={{ color }}>{value}</p></div>;
 }
 
 function Sidebar({ user, active, mobileOpen, onNavigate, onClose }: { user: User; active: AppView; mobileOpen: boolean; onNavigate: (view: AppView) => void; onClose: () => void }) {
