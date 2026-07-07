@@ -152,7 +152,7 @@ function MonthSettlementModal({ month, data, saving, onClose, onConfirm }: { mon
         <div className="grid grid-cols-2 gap-3">
           <SettlementInfo label="Despesas pendentes" value={`${pendingCount}`} />
           <SettlementInfo label="Total a quitar" value={formatCurrency(pendingTotal)} tone="expense" />
-          <SettlementInfo label="Já pago no mês" value={formatCurrency(paidTotal)} />
+          <SettlementInfo label="Receitas do mês" value={formatCurrency(data?.income_cents ?? 0)} tone="income" />
           <SettlementInfo label="Saldo previsto" value={formatCurrency(balance)} tone={balance < 0 ? "expense" : "income"} />
         </div>
         <div className="mt-5 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
