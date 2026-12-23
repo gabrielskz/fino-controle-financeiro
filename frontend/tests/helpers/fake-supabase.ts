@@ -3,12 +3,12 @@
  * Nenhum teste acessa a rede. Método ou filtro não previsto gera erro, em vez de ser ignorado.
  */
 export type Row = Record<string, unknown>;
-type TableName = "entries" | "recurrences" | "recurrence_exceptions";
+type TableName = "entries" | "recurrences" | "recurrence_exceptions" | "card_purchases";
 type DbError = { message: string; code?: string };
 type Result = { data: unknown; error: DbError | null };
 
 export class FakeSupabase {
-  tables: Record<TableName, Row[]> = { entries: [], recurrences: [], recurrence_exceptions: [] };
+  tables: Record<TableName, Row[]> = { entries: [], recurrences: [], recurrence_exceptions: [], card_purchases: [] };
   /** Limite de linhas por consulta, como no Supabase. */
   maxRows = 1000;
   /** Executado uma vez, logo antes da próxima gravação, para simular outra aba. */
@@ -27,8 +27,10 @@ export class FakeSupabase {
   /** Reproduz as restrições das migrações que importam para os cálculos. */
   violation(table: TableName, rows: Row[]): DbError | null {
     if (table === "recurrence_exceptions") return null;
-    if (rows.some((row) => !Number.isInteger(row.amount_cents) || Number(row.amount_cents) <= 0)) {
-      return { code: "23514", message: "amount_cents deve ser um inteiro maior que zero" };
+    // Zero é a fatura de cartão que ainda espera o total.
+    const mayBeZero = (row: Row) => table === "recurrences" ? row.is_card === true : table === "entries" && row.status === "pending";
+    if (rows.some((row) => !Number.isInteger(row.amount_cents) || Number(row.amount_cents) < (mayBeZero(row) ? 0 : 1))) {
+      return { code: "23514", message: "amount_cents fora do permitido" };
     }
     if (table === "entries") {
       const keys = rows
@@ -52,6 +54,7 @@ export class FakeSupabase {
     this.tables.recurrence_exceptions = this.tables.recurrence_exceptions.filter(
       (row) => !ids.includes(row.recurrence_id),
     );
+    this.tables.card_purchases = this.tables.card_purchases.filter((row) => !ids.includes(row.card_id));
   }
 }
 
@@ -80,7 +83,7 @@ class Query implements PromiseLike<Result> {
   in(column: string, values: unknown[]) { return this.where((row) => values.includes(row[column])); }
   gte(column: string, value: string) { return this.where((row) => compare(row, column, value, (order) => order >= 0)); }
   lte(column: string, value: string) { return this.where((row) => compare(row, column, value, (order) => order <= 0)); }
-  gt(column: string, value: string) { return this.where((row) => compare(row, column, value, (order) => order > 0)); }
+  gt(column: string, value: string | number) { return this.where((row) => compare(row, column, value, (order) => order > 0)); }
   lt(column: string, value: string) { return this.where((row) => compare(row, column, value, (order) => order < 0)); }
   or(expression: string) {
     const options = expression.split(",").map((part) => {
@@ -133,7 +136,7 @@ class Query implements PromiseLike<Result> {
       const fresh = this.values.filter((value) =>
         this.action === "insert" ||
         !rows.some((row) => this.conflictKeys.every((key) => row[key] === value[key])));
-      const created = fresh.map((value) => ({ id: db.newId(), ...value }));
+      const created = fresh.map((value) => ({ id: db.newId(), ...(table === "recurrences" && { is_card: false }), ...value }));
       return this.commit([...rows, ...created], created);
     }
     if (this.action === "update") {
@@ -180,8 +183,9 @@ class Query implements PromiseLike<Result> {
 }
 
 /** Como no SQL, comparar com nulo nunca é verdadeiro. */
-function compare(row: Row, column: string, value: string, test: (order: number) => boolean): boolean {
+function compare(row: Row, column: string, value: string | number, test: (order: number) => boolean): boolean {
   const current = row[column];
   if (current === null || current === undefined) return false;
+  if (typeof value === "number") return test(Number(current) - value);
   return test(String(current) < value ? -1 : String(current) > value ? 1 : 0);
 }

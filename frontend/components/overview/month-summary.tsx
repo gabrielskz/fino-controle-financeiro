@@ -24,8 +24,10 @@ function Bills({ data, loading, onShow }: { data: DashboardData | null; loading:
 
   const status = billsStatus([...(data?.previous_pending ?? []), ...(data?.entries ?? [])], todayDate());
   const action = <button type="button" onClick={onShow} aria-label="Ver contas pendentes" title="Ver contas pendentes" className={actionClass}><ChevronRight size={18} /></button>;
-  if (status.state === "overdue") return <Figure className={className} icon={<IconTile className="bg-warning-soft text-warning"><CircleAlert size={18} /></IconTile>} label="Vencidas" value={formatCurrency(status.amount_cents)} valueClass="text-warning" helper={status.count === 1 ? "1 conta em atraso" : `${status.count} contas em atraso`} action={action} />;
-  if (status.state === "next") return <Figure className={className} icon={<IconTile className={neutralIcon}><CalendarClock size={18} /></IconTile>} label="Próxima conta" value={formatCurrency(status.entry.amount_cents)} helper={`${status.entry.due_date ? `${formatDate(status.entry.due_date)} · ` : ""}${status.entry.description}`} action={action} />;
+  // Uma fatura de cartão pode estar sem valor até a pessoa digitar o total.
+  const amount = (cents: number) => cents ? formatCurrency(cents) : "Falta o total";
+  if (status.state === "overdue") return <Figure className={className} icon={<IconTile className="bg-warning-soft text-warning"><CircleAlert size={18} /></IconTile>} label="Vencidas" value={amount(status.amount_cents)} valueClass="text-warning" helper={status.count === 1 ? "1 conta em atraso" : `${status.count} contas em atraso`} action={action} />;
+  if (status.state === "next") return <Figure className={className} icon={<IconTile className={neutralIcon}><CalendarClock size={18} /></IconTile>} label="Próxima conta" value={amount(status.entry.amount_cents)} helper={`${status.entry.due_date ? `${formatDate(status.entry.due_date)} · ` : ""}${status.entry.description}`} action={action} />;
   return <Figure className={className} icon={<IconTile className={neutralIcon}><CircleCheck size={18} /></IconTile>} label="Contas a pagar" value={data?.expense_cents ? "Tudo em dia" : "Nenhuma"} helper="Nada pendente neste mês" />;
 }
 
