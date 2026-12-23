@@ -39,15 +39,21 @@ describe("parseCurrency", () => {
     expect(parseCurrency(text)).toBe(0);
   });
 
-  // ERRO CONHECIDO: sem vírgula, o ponto de milhar é lido como decimal.
-  // Ao corrigir parseCurrency, troque it.fails por it.
-  it.fails.each([
+  it.each([
     ["1.500", 150000],
     ["R$ 2.000", 200000],
     ["1.234.567", 123456700],
+    ["-1.500", -150000],
   ])("lê o ponto como separador de milhar em %j", (text, cents) => {
     expect(parseCurrency(text)).toBe(cents);
   });
+
+  it.each([["1.5", 150], ["1500.75", 150075], ["0.500", 50]])(
+    "continua lendo o ponto como decimal em %j",
+    (text, cents) => {
+      expect(parseCurrency(text)).toBe(cents);
+    },
+  );
 });
 
 describe("formatação de valores", () => {

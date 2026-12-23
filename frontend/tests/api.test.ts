@@ -97,12 +97,11 @@ describe("createInstallmentEntries", () => {
     expect(created.map((item) => item.due_date)).toEqual([null, null]);
   });
 
-  // ERRO CONHECIDO: o mês da data escolhida é trocado pelo mês aberto na tela.
-  // Ao corrigir createInstallmentEntries, troque it.fails por it.
-  it.fails("respeita a data da primeira parcela quando ela cai em outro mês", async () => {
+  it("respeita a data da primeira parcela quando ela cai em outro mês", async () => {
     const created = await createInstallmentEntries(
       entry({ reference_month: "2026-01", due_date: "2026-02-05" }), 2);
     expect(created.map((item) => item.due_date)).toEqual(["2026-02-05", "2026-03-05"]);
+    expect(created.map((item) => item.reference_month)).toEqual(["2026-01", "2026-02"]);
   });
 });
 
