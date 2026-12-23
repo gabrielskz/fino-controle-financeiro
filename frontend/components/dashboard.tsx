@@ -17,11 +17,10 @@ import { ReportsView } from "@/components/reports/reports-view";
 import { AccountSettings } from "@/components/settings/account-settings";
 import { Notice, PageHeader } from "@/components/ui/surface";
 import { createCategory, createEntry, createInstallmentEntries, deleteCategory, deleteEntry, getCategories, getDashboard, markMonthExpensesPaid, updateEntry, type DeleteEntryScope } from "@/lib/api";
+import { neutralCategoryColor, suggestCategoryColor, withCurrentPalette } from "@/lib/category-colors";
 import { errorMessage } from "@/lib/errors";
 import { currentMonth } from "@/lib/format";
 import type { AppView, Category, DashboardData, Entry, EntryKind, EntrySubmission } from "@/lib/types";
-
-const fallbackColor = "#b7bbb4";
 
 export function Dashboard({ user }: { user: User }) {
   const [view, setView] = useState<AppView>("overview");
@@ -48,7 +47,7 @@ export function Dashboard({ user }: { user: User }) {
 
   useEffect(() => {
     let active = true;
-    void getCategories().then((items) => { if (active) setCategories(items); }).catch((caught) => { if (active) setError(errorMessage(caught)); });
+    void getCategories().then((items) => { if (active) setCategories(withCurrentPalette(items)); }).catch((caught) => { if (active) setError(errorMessage(caught)); });
     return () => { active = false; };
   }, []);
 
@@ -69,7 +68,7 @@ export function Dashboard({ user }: { user: User }) {
 
   async function reloadCategories() {
     const items = await getCategories();
-    setCategories(items);
+    setCategories(withCurrentPalette(items));
     return items;
   }
 
@@ -109,7 +108,7 @@ export function Dashboard({ user }: { user: User }) {
     } catch (caught) { setError(errorMessage(caught)); }
   }
 
-  async function addCategory(name: string, kind: EntryKind, color = "#8fd3b6") { const created = await createCategory(name, kind, color); await reloadCategories(); return created; }
+  async function addCategory(name: string, kind: EntryKind, color = suggestCategoryColor(categories, kind)) { const created = await createCategory(name, kind, color); await reloadCategories(); return created; }
   async function removeCategory(category: Category) { await deleteCategory(category.id); await reloadCategories(); }
 
   const entries = useMemo(() => {
@@ -120,7 +119,7 @@ export function Dashboard({ user }: { user: User }) {
     });
   }, [data?.entries, filter, search]);
 
-  const colorOf = (kind: EntryKind, name: string) => categories.find((category) => category.kind === kind && category.name === name)?.color ?? fallbackColor;
+  const colorOf = (kind: EntryKind, name: string) => categories.find((category) => category.kind === kind && category.name === name)?.color ?? neutralCategoryColor;
   const navigation = { user, active: view, onNavigate: navigate, onNewEntry: () => openNew("expense"), onCalculator: () => setCalculatorOpen(true) };
 
   return <div className="min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">

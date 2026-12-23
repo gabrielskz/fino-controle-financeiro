@@ -13,22 +13,22 @@ import type {
 
 const defaultCategories: Record<EntryKind, Array<{ name: string; color: string }>> = {
   expense: [
-    { name: "Moradia", color: "#d8ff65" },
-    { name: "Alimentação", color: "#8fd3b6" },
-    { name: "Transporte", color: "#f2bd70" },
-    { name: "Saúde", color: "#e9a5a0" },
-    { name: "Educação", color: "#9cb8e7" },
-    { name: "Lazer", color: "#c5a8de" },
-    { name: "Assinaturas", color: "#91c7c4" },
-    { name: "Outros", color: "#b7bbb4" },
+    { name: "Moradia", color: "#3b7ddd" },
+    { name: "Alimentação", color: "#e2801f" },
+    { name: "Transporte", color: "#c4990c" },
+    { name: "Saúde", color: "#d8569f" },
+    { name: "Educação", color: "#12a0bf" },
+    { name: "Lazer", color: "#8b5cf6" },
+    { name: "Assinaturas", color: "#9a6b4f" },
+    { name: "Outros", color: "#8b958f" },
   ],
   income: [
-    { name: "Salário", color: "#8fd3b6" },
-    { name: "Freelance", color: "#9cb8e7" },
-    { name: "Investimentos", color: "#d8ff65" },
-    { name: "Reembolso", color: "#f2bd70" },
-    { name: "Vendas", color: "#c5a8de" },
-    { name: "Outras receitas", color: "#b7bbb4" },
+    { name: "Salário", color: "#3b7ddd" },
+    { name: "Freelance", color: "#8b5cf6" },
+    { name: "Investimentos", color: "#12a0bf" },
+    { name: "Reembolso", color: "#e2801f" },
+    { name: "Vendas", color: "#d8569f" },
+    { name: "Outras receitas", color: "#8b958f" },
   ],
 };
 
@@ -83,7 +83,7 @@ export async function getCategories(): Promise<Category[]> {
 export async function createCategory(
   name: string,
   kind: EntryKind,
-  color = "#8fd3b6",
+  color = "#3b7ddd",
 ): Promise<Category> {
   const { data, error } = await createClient()
     .from("categories")
