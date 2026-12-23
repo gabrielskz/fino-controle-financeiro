@@ -5,8 +5,10 @@ export type BillsStatus =
   | { state: "next"; entry: Entry }
   | { state: "clear" };
 
+/** Sem vencimento, a despesa só atrasa quando o mês dela termina. */
 export function isOverdue(entry: Entry, today: string): boolean {
-  return entry.kind === "expense" && entry.status === "pending" && Boolean(entry.due_date) && entry.due_date! < today;
+  if (entry.kind !== "expense" || entry.status !== "pending") return false;
+  return entry.due_date ? entry.due_date < today : entry.reference_month < today.slice(0, 7);
 }
 
 /** O que mais pede atenção nas despesas pendentes: as vencidas ou, sem nenhuma, a próxima a vencer. */

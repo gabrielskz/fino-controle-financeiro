@@ -22,7 +22,7 @@ function Bills({ data, loading, onShow }: { data: DashboardData | null; loading:
   const neutralIcon = "bg-subtle text-ink";
   if (loading) return <Figure className={className} icon={<IconTile className={neutralIcon}><CalendarClock size={18} /></IconTile>} label="Próxima conta" value="..." helper="" />;
 
-  const status = billsStatus(data?.entries ?? [], todayDate());
+  const status = billsStatus([...(data?.previous_pending ?? []), ...(data?.entries ?? [])], todayDate());
   const action = <button type="button" onClick={onShow} aria-label="Ver contas pendentes" title="Ver contas pendentes" className={actionClass}><ChevronRight size={18} /></button>;
   if (status.state === "overdue") return <Figure className={className} icon={<IconTile className="bg-warning-soft text-warning"><CircleAlert size={18} /></IconTile>} label="Vencidas" value={formatCurrency(status.amount_cents)} valueClass="text-warning" helper={status.count === 1 ? "1 conta em atraso" : `${status.count} contas em atraso`} action={action} />;
   if (status.state === "next") return <Figure className={className} icon={<IconTile className={neutralIcon}><CalendarClock size={18} /></IconTile>} label="Próxima conta" value={formatCurrency(status.entry.amount_cents)} helper={`${status.entry.due_date ? `${formatDate(status.entry.due_date)} · ` : ""}${status.entry.description}`} action={action} />;

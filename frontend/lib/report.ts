@@ -1,5 +1,5 @@
 import { formatCurrency, formatDate, formatMonth } from "@/lib/format";
-import type { Entry } from "@/lib/types";
+import type { Entry, MonthlyReport } from "@/lib/types";
 
 const statusLabels: Record<Entry["status"], string> = {
   pending: "Pendente",
@@ -13,10 +13,10 @@ export function installmentLabel(entry: Entry): string {
     : "";
 }
 
-export function inclusiveMonthCount(fromMonth: string, toMonth: string): number {
-  const [fromYear, fromNumber] = fromMonth.split("-").map(Number);
-  const [toYear, toNumber] = toMonth.split("-").map(Number);
-  return Math.max((toYear - fromYear) * 12 + toNumber - fromNumber + 1, 1);
+/** Meses sem nenhum lançamento ficam fora da conta: neles o app ainda não era usado ou nada foi anotado. */
+export function averageMonthlyExpense(reports: MonthlyReport[]): number {
+  if (!reports.length) return 0;
+  return Math.round(reports.reduce((sum, item) => sum + item.expense_cents, 0) / reports.length);
 }
 
 function csvCell(value: string): string {

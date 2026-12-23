@@ -1,5 +1,5 @@
 import { friendlyMessage } from "@/lib/errors";
-import { shiftMonth } from "@/lib/format";
+import { currentMonth, shiftMonth } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type {
   Category,
@@ -180,20 +180,29 @@ export async function materializeRecurrences(fromMonth: string, toMonth = fromMo
   if (data?.length) await insertMissingEntries(data as Recurrence[], fromMonth, toMonth);
 }
 
-export async function getEntries(fromMonth: string, toMonth = fromMonth): Promise<Entry[]> {
+export async function getEntries(
+  fromMonth: string,
+  toMonth = fromMonth,
+  { onlyPendingExpenses = false } = {},
+): Promise<Entry[]> {
   const supabase = createClient();
-  const rows = await fetchAll((from, to) =>
-    supabase
+  const rows = await fetchAll((from, to) => {
+    const months = supabase
       .from("entries")
       .select("*")
       .gte("reference_month", fromMonth)
-      .lte("reference_month", toMonth)
+      .lte("reference_month", toMonth);
+    return (onlyPendingExpenses ? months.eq("kind", "expense").eq("status", "pending") : months)
       .order("due_date", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: false })
       .order("id")
-      .range(from, to),
-  );
+      .range(from, to);
+  });
   return rows as Entry[];
+}
+
+async function getPreviousPendingExpenses(month: string): Promise<Entry[]> {
+  return getEntries("0000-01", shiftMonth(month, -1), { onlyPendingExpenses: true });
 }
 
 export async function getReportEntries(fromMonth: string, toMonth: string): Promise<Entry[]> {
@@ -203,7 +212,10 @@ export async function getReportEntries(fromMonth: string, toMonth: string): Prom
 
 export async function getDashboard(month: string): Promise<DashboardData> {
   await materializeRecurrences(month);
-  const entries = await getEntries(month);
+  const [entries, previousPending] = await Promise.all([
+    getEntries(month),
+    month === currentMonth() ? getPreviousPendingExpenses(month) : [],
+  ]);
   const income = entries.filter((item) => item.kind === "income").reduce((sum, item) => sum + item.amount_cents, 0);
   const expense = entries.filter((item) => item.kind === "expense").reduce((sum, item) => sum + item.amount_cents, 0);
   const categoryMap = new Map<string, number>();
@@ -223,6 +235,7 @@ export async function getDashboard(month: string): Promise<DashboardData> {
       .map(([category, amount_cents]) => ({ category, amount_cents }))
       .sort((a, b) => b.amount_cents - a.amount_cents),
     entries,
+    previous_pending: previousPending,
   };
 }
 
