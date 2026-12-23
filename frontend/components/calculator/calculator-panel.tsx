@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Calculator, Delete, History, X } from "lucide-react";
+import { useState } from "react";
+import { Delete } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/format";
 import type { EntryKind } from "@/lib/types";
 
@@ -14,13 +16,6 @@ export function CalculatorPanel({ open, onClose, onCreateEntry }: { open: boolea
   const [operation, setOperation] = useState<Operation | null>(null);
   const [waitingForValue, setWaitingForValue] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (!open) return;
-    const closeOnEscape = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -94,38 +89,31 @@ export function CalculatorPanel({ open, onClose, onCreateEntry }: { open: boolea
     onClose();
   }
 
-  return <div className="fixed inset-0 z-[70] flex justify-end bg-[#101b16]/45 backdrop-blur-[2px]" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <aside className="fade-in flex h-full w-full max-w-[410px] flex-col overflow-y-auto border-l border-[#dedfd8] bg-[#f8f8f4] p-5 shadow-2xl sm:p-6">
-      <div className="mb-5 flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.17em] text-[#778079]">Ferramenta rápida</p><h2 className="mt-1 flex items-center gap-2 text-2xl font-semibold"><Calculator size={23} /> Calculadora</h2></div><button type="button" onClick={onClose} aria-label="Fechar calculadora" className="rounded-full border border-[#dedfd8] bg-[#fbfbf8] p-2.5 text-[#626b65]"><X size={19} /></button></div>
+  return <Dialog drawer title="Calculadora" onClose={onClose} footer={<div className="flex-1"><p className="mb-3 text-sm text-muted">Usar <strong className="font-semibold text-ink tabular-nums">{formatCurrency(amountCents)}</strong> em um lançamento</p><div className="grid grid-cols-2 gap-2"><Button variant="secondary" onClick={() => createEntryFromResult("expense")} disabled={!amountCents}>Nova despesa</Button><Button variant="secondary" onClick={() => createEntryFromResult("income")} disabled={!amountCents}>Nova receita</Button></div></div>}>
+    <div className="rounded-2xl bg-subtle p-4 text-right tabular-nums" aria-live="polite">
+      <p className="h-5 truncate text-sm text-muted">{accumulator !== null && operation ? `${formatDisplay(accumulator)} ${operationSymbol(operation)}` : ""}</p>
+      <p className="mt-1 overflow-x-auto text-4xl font-semibold tracking-tight">{display}</p>
+    </div>
 
-      <div className="rounded-[24px] bg-[#17231d] p-5 text-right text-white panel-shadow">
-        <p className="h-5 text-xs font-semibold text-white/45">{accumulator !== null && operation ? `${formatDisplay(accumulator)} ${operationSymbol(operation)}` : "Resultado"}</p>
-        <p className="mt-2 overflow-hidden text-4xl font-semibold tracking-[-0.04em]">{display}</p>
-        <p className="mt-3 text-sm text-[#d8ff65]">{formatCurrency(amountCents)}</p>
-      </div>
+    <div className="mt-4 grid grid-cols-4 gap-2">
+      <CalculatorButton label="C" onClick={clear} />
+      <CalculatorButton label="%" onClick={applyPercent} />
+      <CalculatorButton label="Apagar" onClick={removeDigit} icon={<Delete size={18} />} />
+      <CalculatorButton label="÷" onClick={() => chooseOperation("/")} tone="operator" />
+      {[["7", "8", "9"], ["4", "5", "6"], ["1", "2", "3"]].map((row, index) => <div key={row[0]} className="contents">{row.map((digit) => <CalculatorButton key={digit} label={digit} onClick={() => inputDigit(digit)} />)}<CalculatorButton label={["×", "−", "+"][index]} onClick={() => chooseOperation((["*", "-", "+"] as Operation[])[index])} tone="operator" /></div>)}
+      <CalculatorButton label="±" onClick={() => { setDisplay(formatDisplay(-parseDisplay(display))); setWaitingForValue(false); }} />
+      <CalculatorButton label="0" onClick={() => inputDigit("0")} />
+      <CalculatorButton label="," onClick={inputDecimal} />
+      <CalculatorButton label="=" onClick={equals} tone="equals" />
+    </div>
 
-      <div className="mt-4 grid grid-cols-4 gap-2">
-        <CalculatorButton label="C" onClick={clear} accent />
-        <CalculatorButton label="%" onClick={applyPercent} />
-        <CalculatorButton label="⌫" onClick={removeDigit} icon={<Delete size={18} />} />
-        <CalculatorButton label="÷" onClick={() => chooseOperation("/")} operator />
-        {[["7", "8", "9"], ["4", "5", "6"], ["1", "2", "3"]].map((row, index) => <div key={row[0]} className="contents">{row.map((digit) => <CalculatorButton key={digit} label={digit} onClick={() => inputDigit(digit)} />)}<CalculatorButton label={["×", "−", "+"][index]} onClick={() => chooseOperation((["*", "-", "+"] as Operation[])[index])} operator /></div>)}
-        <button type="button" onClick={() => { setDisplay(formatDisplay(-parseDisplay(display))); setWaitingForValue(false); }} className="rounded-2xl border border-[#dedfd8] bg-[#fbfbf8] py-4 text-lg font-semibold">±</button>
-        <CalculatorButton label="0" onClick={() => inputDigit("0")} />
-        <CalculatorButton label="," onClick={inputDecimal} />
-        <button type="button" onClick={equals} className="rounded-2xl bg-[#d8ff65] py-4 text-xl font-bold text-[#17211c]">=</button>
-      </div>
-
-      <div className="mt-5 rounded-2xl border border-[#dedfd8] bg-[#fbfbf8] p-4"><div className="mb-3 flex items-center justify-between"><p className="flex items-center gap-2 text-sm font-semibold"><History size={16} /> Histórico</p>{history.length > 0 && <button type="button" onClick={() => setHistory([])} className="text-xs font-bold text-[#68706b]">Limpar</button>}</div>{history.length ? <div className="space-y-2">{history.map((item, index) => <p key={`${item}-${index}`} className="truncate rounded-xl bg-[#edeee8] px-3 py-2 text-right text-sm">{item}</p>)}</div> : <p className="text-xs text-[#858c87]">Seus últimos cálculos aparecerão aqui.</p>}</div>
-
-      <div className="mt-auto pt-5"><p className="mb-3 text-sm font-semibold">Usar {formatCurrency(amountCents)} em um lançamento</p><div className="grid grid-cols-2 gap-3"><button type="button" onClick={() => createEntryFromResult("expense")} disabled={!amountCents} className="flex items-center justify-center gap-2 rounded-2xl bg-[#f8e9e6] px-3 py-3.5 text-sm font-bold text-[#a94c40] disabled:opacity-40"><ArrowUpRight size={17} /> Nova despesa</button><button type="button" onClick={() => createEntryFromResult("income")} disabled={!amountCents} className="flex items-center justify-center gap-2 rounded-2xl bg-[#e4f4ec] px-3 py-3.5 text-sm font-bold text-[#287055] disabled:opacity-40"><ArrowDownLeft size={17} /> Nova receita</button></div></div>
-    </aside>
-  </div>;
+    {history.length > 0 && <div className="mt-6"><div className="mb-2 flex items-center justify-between text-sm"><h3 className="font-semibold">Histórico</h3><button type="button" onClick={() => setHistory([])} className="font-medium text-muted hover:text-ink">Limpar</button></div><ul className="space-y-1.5 text-right text-sm tabular-nums text-muted">{history.map((item, index) => <li key={`${item}-${index}`} className="truncate">{item}</li>)}</ul></div>}
+  </Dialog>;
 }
 
-function CalculatorButton({ label, onClick, accent = false, operator = false, icon }: { label: string; onClick: () => void; accent?: boolean; operator?: boolean; icon?: React.ReactNode }) {
-  const style = accent ? "bg-[#f8e9e6] text-[#a94c40]" : operator ? "bg-[#17231d] text-[#d8ff65]" : "border border-[#dedfd8] bg-[#fbfbf8]";
-  return <button type="button" onClick={onClick} aria-label={label} className={`flex items-center justify-center rounded-2xl py-4 text-lg font-semibold ${style}`}>{icon ?? label}</button>;
+function CalculatorButton({ label, onClick, tone = "default", icon }: { label: string; onClick: () => void; tone?: "default" | "operator" | "equals"; icon?: React.ReactNode }) {
+  const style = tone === "equals" ? "bg-lime text-on-lime hover:bg-[#c6ee4d]" : tone === "operator" ? "bg-subtle hover:bg-line" : "border border-line hover:bg-subtle";
+  return <button type="button" onClick={onClick} aria-label={label} className={`flex h-14 items-center justify-center rounded-xl text-lg font-medium transition-colors ${style}`}>{icon ?? label}</button>;
 }
 
 function parseDisplay(value: string): number {

@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
-
-import { ThemeToggle } from "@/components/theme-toggle";
+import { Figtree } from "next/font/google";
 
 import "./globals.css";
 
+const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
+
 export const metadata: Metadata = {
   title: "Fino | Controle financeiro",
-  description: "Organize receitas, contas e planos em um so lugar.",
+  description: "Organize receitas, contas e planos em um só lugar.",
   applicationName: "Fino",
   appleWebApp: {
     capable: true,
@@ -16,15 +17,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f3ee" },
-    { media: "(prefers-color-scheme: dark)", color: "#0d1511" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f7f5" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1411" },
   ],
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning>
+    <html lang="pt-BR" className={figtree.variable} suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -33,7 +35,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         />
       </head>
       <body>
-        <ThemeToggle />
         {children}
       </body>
     </html>

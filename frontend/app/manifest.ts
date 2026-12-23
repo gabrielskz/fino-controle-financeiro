@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Seu dinheiro, com mais clareza.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f3f3ee",
-    theme_color: "#15231d",
+    background_color: "#f5f7f5",
+    theme_color: "#14201a",
     lang: "pt-BR",
     icons: [
       {
