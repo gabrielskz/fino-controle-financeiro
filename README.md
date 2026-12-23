@@ -135,7 +135,8 @@ Novos commits enviados para a branch `main` são publicados automaticamente.
 frontend/
 ├── app/             Páginas da aplicação
 ├── components/      Telas e componentes visuais
-└── lib/             Integração com Supabase e utilitários
+├── lib/             Integração com Supabase e utilitários
+└── tests/           Testes automatizados dos cálculos
 
 supabase/
 └── migrations/      Estrutura e políticas do banco
@@ -156,10 +157,13 @@ Nunca publique:
 
 ```bash
 cd frontend
+npm test
 npm run lint
 npm run build
 npm audit
 ```
+
+Os testes ficam em `frontend/tests` e usam um banco falso em memória, sem acessar o Supabase. Os casos marcados com `it.fails` registram erros conhecidos: quando o erro for corrigido, o teste passa a falhar e basta trocar `it.fails` por `it`.
 
 ## Licença
 
