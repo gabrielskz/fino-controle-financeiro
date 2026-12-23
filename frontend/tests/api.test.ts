@@ -9,6 +9,8 @@ import {
   getReportEntries,
   markMonthExpensesPaid,
   materializeRecurrences,
+  updateEntry,
+  updateRecurrence,
 } from "@/lib/api";
 import type { Entry, EntryPayload, RecurrencePayload } from "@/lib/types";
 
@@ -199,6 +201,59 @@ describe("exclusão de lançamentos recorrentes", () => {
     await getReportEntries("2026-01", "2026-04");
     expect(entries().map((item) => item.reference_month)).toEqual(["2026-01", "2026-02"]);
     expect(db.tables.recurrences).toHaveLength(0);
+  });
+});
+
+describe("updateRecurrence", () => {
+  const months = ["2026-01", "2026-02", "2026-03", "2026-04"];
+  const inMonth = (month: string) => entries().find((item) => item.reference_month === month)!;
+
+  async function openedRecurrence(overrides: Partial<RecurrencePayload> = {}) {
+    const created = await createRecurrence(recurrence(overrides));
+    for (const month of months) await materializeRecurrences(month);
+    return created;
+  }
+
+  it("muda o valor dos meses já abertos, do mês informado em diante", async () => {
+    const { id } = await openedRecurrence();
+    await updateRecurrence(id, recurrence({ amount_cents: 180000 }), "2026-03");
+    expect(months.map((month) => inMonth(month).amount_cents)).toEqual([150000, 150000, 180000, 180000]);
+    expect((await getDashboard("2026-05")).expense_cents).toBe(180000);
+  });
+
+  it.each(["paid", "received"] as const)("não altera lançamento com situação %s", async (status) => {
+    const { id } = await openedRecurrence();
+    await updateEntry(inMonth("2026-03").id, { status });
+    const before = { ...inMonth("2026-03") };
+    await updateRecurrence(id, recurrence({ amount_cents: 180000, day_of_month: 20 }), "2026-03");
+    expect(inMonth("2026-03")).toEqual(before);
+    expect(inMonth("2026-04")).toMatchObject({ amount_cents: 180000, due_date: "2026-04-20" });
+  });
+
+  it("leva os demais campos e ajusta o vencimento aos meses curtos", async () => {
+    const { id } = await openedRecurrence();
+    const changes = { description: "Salário", kind: "income", category: "Salário", notes: "Novo" } as const;
+    await updateRecurrence(id, recurrence({ ...changes, day_of_month: 31 }), "2026-02");
+    expect(inMonth("2026-01")).toMatchObject({ description: "Aluguel", due_date: "2026-01-05" });
+    expect(inMonth("2026-02")).toMatchObject({ ...changes, due_date: "2026-02-28", status: "pending" });
+    expect(inMonth("2026-03").due_date).toBe("2026-03-31");
+  });
+
+  it("preserva o ajuste feito em um só mês quando a edição é de outro campo", async () => {
+    const { id } = await openedRecurrence();
+    await updateEntry(inMonth("2026-03").id, { amount_cents: 99900, due_date: "2026-03-09" });
+    await updateRecurrence(id, recurrence({ description: "Aluguel novo" }), "2026-03");
+    expect(inMonth("2026-03")).toMatchObject({ description: "Aluguel novo", amount_cents: 99900, due_date: "2026-03-09" });
+  });
+
+  it("não afeta outras contas, e pausar não altera lançamentos", async () => {
+    const { id } = await openedRecurrence();
+    const other = await openedRecurrence({ description: "Internet", amount_cents: 9900 });
+    await updateRecurrence(id, { amount_cents: 180000 }, "2026-01");
+    expect(entries().filter((item) => item.recurrence_id === other.id).every((item) => item.amount_cents === 9900)).toBe(true);
+    const before = structuredClone(entries());
+    await updateRecurrence(id, { active: false }, "2026-01");
+    expect(entries()).toEqual(before);
   });
 });
 

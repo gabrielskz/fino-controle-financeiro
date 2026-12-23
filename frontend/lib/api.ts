@@ -372,8 +372,67 @@ export async function createRecurrence(payload: RecurrencePayload): Promise<Recu
   return data as Recurrence;
 }
 
-export async function updateRecurrence(id: string, payload: Partial<RecurrencePayload>): Promise<Recurrence> {
-  const { data, error } = await createClient().from("recurrences").update(payload).eq("id", id).select().single();
+/** Leva os campos alterados aos lançamentos pendentes já criados, de fromMonth em diante. */
+async function updatePendingRecurrenceEntries(
+  previous: Recurrence,
+  payload: Partial<RecurrencePayload>,
+  fromMonth: string,
+): Promise<void> {
+  const supabase = createClient();
+  const next = { ...previous, ...payload };
+  const changes: Partial<EntryPayload> = {};
+  if (next.description !== previous.description) changes.description = next.description;
+  if (next.amount_cents !== previous.amount_cents) changes.amount_cents = next.amount_cents;
+  if (next.kind !== previous.kind) changes.kind = next.kind;
+  if (next.category !== previous.category) changes.category = next.category;
+  if (next.notes !== previous.notes) changes.notes = next.notes;
+
+  if (Object.keys(changes).length) {
+    const { error } = await supabase
+      .from("entries")
+      .update(changes)
+      .eq("recurrence_id", previous.id)
+      .eq("status", "pending")
+      .gte("reference_month", fromMonth);
+    throwIfError(error);
+  }
+
+  if (next.day_of_month === previous.day_of_month) return;
+
+  const { data, error } = await supabase
+    .from("entries")
+    .select("id, reference_month")
+    .eq("recurrence_id", previous.id)
+    .eq("status", "pending")
+    .gte("reference_month", fromMonth);
+  throwIfError(error);
+  const results = await Promise.all((data ?? []).map((entry) =>
+    supabase
+      .from("entries")
+      .update({ due_date: dueDateForMonth(entry.reference_month, next.day_of_month) })
+      .eq("id", entry.id)
+      .eq("status", "pending"),
+  ));
+  results.forEach((result) => throwIfError(result.error));
+}
+
+export async function updateRecurrence(
+  id: string,
+  payload: Partial<RecurrencePayload>,
+  fromMonth: string,
+): Promise<Recurrence> {
+  const supabase = createClient();
+  const { data: previous, error: previousError } = await supabase
+    .from("recurrences")
+    .select("*")
+    .eq("id", id)
+    .single();
+  throwIfError(previousError);
+
+  // Os lançamentos vêm antes: se algo falhar, salvar de novo ainda encontra a diferença e refaz tudo.
+  await updatePendingRecurrenceEntries(previous as Recurrence, payload, fromMonth);
+
+  const { data, error } = await supabase.from("recurrences").update(payload).eq("id", id).select().single();
   throwIfError(error);
   return data as Recurrence;
 }
