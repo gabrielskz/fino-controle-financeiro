@@ -7,11 +7,11 @@ import { CategoryPicker } from "@/components/category-picker";
 import { Button, IconButton } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field, inputClass, KindToggle } from "@/components/ui/field";
-import { Card, EmptyState, LoadingRows, Notice, PageHeader } from "@/components/ui/surface";
+import { Card, EmptyState, KindAmount, KindIcon, LoadingRows, Notice, PageHeader } from "@/components/ui/surface";
 import { createRecurrence, deleteRecurrence, getRecurrences, updateRecurrence } from "@/lib/api";
 import { withCurrentCategory } from "@/lib/categories";
 import { errorMessage } from "@/lib/errors";
-import { currencyInput, currentMonth, formatCurrency, formatMonth, parseCurrency } from "@/lib/format";
+import { currencyInput, currentMonth, formatMonth, parseCurrency } from "@/lib/format";
 import type { Category, EntryKind, Recurrence, RecurrencePayload } from "@/lib/types";
 
 interface RecurrencesViewProps {
@@ -76,8 +76,9 @@ export function RecurrencesView({ categories, onCreateCategory, onChanged }: Rec
     {error && <div className="mb-5"><Notice tone="error">{error}</Notice></div>}
     <Card>
       {loading ? <LoadingRows /> : items.length ? <ul className="divide-y divide-line">{items.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-x-4 py-3 pl-5 max-sm:pb-1 pr-3">
+        <KindIcon kind={item.kind} />
         <div className={`min-w-0 flex-1 ${item.active ? "" : "opacity-60"}`}><p className="truncate text-sm font-medium">{item.description}</p><p className="mt-0.5 truncate text-xs text-muted">{item.category} · todo dia {item.day_of_month}</p></div>
-        <div className="text-right max-sm:pr-2"><p className={`text-sm font-semibold tabular-nums ${item.kind === "income" ? "text-positive" : ""}`}>{item.kind === "income" ? "+ " : ""}{formatCurrency(item.amount_cents)}</p><p className="mt-0.5 text-xs text-muted">{item.active ? "Ativa" : "Pausada"}</p></div>
+        <div className="text-right max-sm:pr-2"><KindAmount kind={item.kind} cents={item.amount_cents} /><p className="mt-0.5 text-xs text-muted">{item.active ? "Ativa" : "Pausada"}</p></div>
         <div className="flex justify-end max-sm:w-full"><IconButton label={item.active ? "Pausar" : "Ativar"} onClick={() => void toggle(item)}>{item.active ? <Pause size={16} /> : <Play size={16} />}</IconButton><IconButton label="Editar" onClick={() => { setEditing(item); setFormOpen(true); }}><Pencil size={16} /></IconButton><IconButton label="Excluir" tone="danger" onClick={() => setDeleting(item)}><Trash2 size={16} /></IconButton></div>
       </li>)}</ul> : <EmptyState icon={<CalendarClock size={26} />} title="Nenhuma recorrência" description="Cadastre aluguel, salário, assinaturas e outros valores que se repetem todo mês." action={<Button onClick={openNew}>Nova recorrência</Button>} />}
     </Card>

@@ -7,7 +7,7 @@ import { CategoryBreakdown } from "@/components/overview/category-breakdown";
 import { MonthlyChart } from "@/components/reports/monthly-chart";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
-import { Card, Notice, PageHeader } from "@/components/ui/surface";
+import { Card, KindAmount, Notice, PageHeader } from "@/components/ui/surface";
 import { getReportEntries } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { currentMonth, formatCurrency, formatDate, shiftMonth } from "@/lib/format";
@@ -66,17 +66,22 @@ export function ReportsView({ colorOf }: { colorOf: (category: string) => string
     try { await saveReportPdf(entries, { fromMonth, toMonth, income, expense, monthlyAverage }); } catch (caught) { setError(errorMessage(caught, "Não foi possível gerar o PDF.")); }
   }
 
-  const figures = [["Receitas", income], ["Despesas", expense], ["Resultado", income - expense], ["Gasto médio por mês", monthlyAverage]] as const;
+  const figures = [
+    { label: "Receitas", value: income, color: "text-positive" },
+    { label: "Despesas", value: expense, color: "text-negative" },
+    { label: "Resultado", value: income - expense, color: "" },
+    { label: "Gasto médio por mês", value: monthlyAverage, color: "" },
+  ];
 
   return <>
     <PageHeader title="Relatórios"><Button variant="secondary" onClick={exportCsv} disabled={loading || !entries.length} className="max-sm:flex-1"><Download size={17} /> CSV</Button><Button variant="secondary" onClick={() => void exportPdf()} disabled={loading || !entries.length} className="max-sm:flex-1"><FileDown size={17} /> PDF</Button></PageHeader>
     <div className="mb-6 grid grid-cols-2 gap-3 sm:flex"><Field label="De"><input type="month" value={fromMonth} max={toMonth} onChange={(event) => changeFrom(event.target.value)} className={`${inputClass} max-sm:px-2.5 sm:w-48`} /></Field><Field label="Até"><input type="month" value={toMonth} min={fromMonth} onChange={(event) => changeTo(event.target.value)} className={`${inputClass} max-sm:px-2.5 sm:w-48`} /></Field></div>
     {error && <div className="mb-5"><Notice tone="error">{error}</Notice></div>}
-    <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line xl:grid-cols-4">{figures.map(([label, value]) => <div key={label} className="min-w-0 bg-surface p-4 sm:p-5"><dt className="text-sm text-muted">{label}</dt><dd className={`mt-1 text-lg font-semibold tracking-tight tabular-nums sm:text-2xl ${label === "Resultado" && value < 0 && !loading ? "text-negative" : ""}`}>{loading ? "..." : formatCurrency(value)}</dd></div>)}</dl>
+    <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line xl:grid-cols-4">{figures.map(({ label, value, color }) => <div key={label} className="min-w-0 bg-surface p-4 sm:p-5"><dt className="text-sm text-muted">{label}</dt><dd className={`mt-1 text-lg font-semibold tracking-tight tabular-nums sm:text-2xl ${loading ? "" : color}`}>{loading ? "..." : formatCurrency(value)}</dd></div>)}</dl>
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
       <Card title="Receitas e despesas por mês">{loading ? <p className="py-20 text-center text-sm text-muted">Carregando...</p> : reports.length ? <MonthlyChart reports={reports} /> : <p className="py-20 text-center text-sm text-muted">Nenhum lançamento nesse intervalo.</p>}</Card>
       <CategoryBreakdown title="Despesas por categoria" totals={categories} loading={loading} colorOf={colorOf} />
     </div>
-    <Card title="Maiores despesas" className="mt-6">{!loading && largestExpenses.length ? <ol className="mt-3 divide-y divide-line border-t border-line">{largestExpenses.map((entry) => <li key={entry.id} className="flex items-center gap-4 px-5 py-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{entry.description}</p><p className="mt-0.5 truncate text-xs text-muted">{entry.category} · {formatDate(entry.due_date)}{installmentLabel(entry) ? ` · ${installmentLabel(entry)}` : ""}</p></div><span className="text-sm font-semibold tabular-nums">{formatCurrency(entry.amount_cents)}</span></li>)}</ol> : <p className="px-5 pb-6 pt-3 text-sm text-muted">{loading ? "Carregando..." : "Nenhuma despesa nesse intervalo."}</p>}</Card>
+    <Card title="Maiores despesas" className="mt-6">{!loading && largestExpenses.length ? <ol className="mt-3 divide-y divide-line border-t border-line">{largestExpenses.map((entry) => <li key={entry.id} className="flex items-center gap-4 px-5 py-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{entry.description}</p><p className="mt-0.5 truncate text-xs text-muted">{entry.category} · {formatDate(entry.due_date)}{installmentLabel(entry) ? ` · ${installmentLabel(entry)}` : ""}</p></div><KindAmount kind="expense" cents={entry.amount_cents} /></li>)}</ol> : <p className="px-5 pb-6 pt-3 text-sm text-muted">{loading ? "Carregando..." : "Nenhuma despesa nesse intervalo."}</p>}</Card>
   </>;
 }

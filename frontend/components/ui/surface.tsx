@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import { CircleDollarSign } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CircleDollarSign } from "lucide-react";
+
+import { formatCurrency } from "@/lib/format";
+import type { EntryKind } from "@/lib/types";
 
 export function Logo({ inverted = false }: { inverted?: boolean }) {
   return <div className="flex items-center gap-2.5"><div className={`flex h-9 w-9 items-center justify-center rounded-xl ${inverted ? "bg-lime text-on-lime" : "bg-[#14201a] text-lime dark:bg-lime dark:text-on-lime"}`}><CircleDollarSign size={20} /></div><span className="text-xl font-bold tracking-tight">fino.</span></div>;
@@ -24,4 +27,15 @@ export function EmptyState({ icon, title, description, action }: { icon: ReactNo
 
 export function LoadingRows({ rows = 4 }: { rows?: number }) {
   return <div role="status" aria-label="Carregando" className="animate-pulse divide-y divide-line">{Array.from({ length: rows }, (_, index) => <div key={index} className="flex items-center gap-3 px-5 py-4"><div className="h-6 w-6 rounded-full bg-subtle" /><div className="flex-1 space-y-2"><div className="h-3 w-40 rounded bg-subtle" /><div className="h-2.5 w-24 rounded bg-subtle" /></div><div className="h-3 w-16 rounded bg-subtle" /></div>)}</div>;
+}
+
+/** Seta e cor do tipo: verde entrando para receita, vermelha saindo para despesa. */
+export function KindIcon({ kind }: { kind: EntryKind }) {
+  const income = kind === "income";
+  return <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${income ? "bg-positive-soft text-positive" : "bg-negative-soft text-negative"}`}>{income ? <ArrowDownLeft size={18} aria-label="Receita" /> : <ArrowUpRight size={18} aria-label="Despesa" />}</span>;
+}
+
+/** Valor com o sinal e a cor do tipo. */
+export function KindAmount({ kind, cents }: { kind: EntryKind; cents: number }) {
+  return <span className={`text-sm font-semibold tabular-nums ${kind === "income" ? "text-positive" : "text-negative"}`}>{kind === "income" ? "+" : "−"} {formatCurrency(cents)}</span>;
 }

@@ -2,7 +2,11 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Paleta única do app: os componentes usam só estes nomes, e o modo escuro troca os valores. */
+/*
+ * Paleta única do app: os componentes usam só estes nomes, e o modo escuro troca os valores.
+ * Cada cor tem um significado: positive = receita, negative = despesa (e excluir), warning = vencida ou atenção.
+ * Pago e pendente usam os tons neutros, para não se confundirem com receita e despesa.
+ */
 :root {
   color-scheme: light;
   --canvas: #f5f7f5;
@@ -16,14 +20,14 @@
   --primary-hover: #26372e;
   --on-primary: #ffffff;
   --hero: #14201a;
-  --positive: #157a57;
-  --positive-soft: #e2f3ea;
-  --negative: #b3402f;
-  --negative-soft: #fbeae6;
-  --warning: #75560f;
+  --positive: #157347;
+  --positive-soft: #dff3e6;
+  --negative: #c0322b;
+  --negative-soft: #fde8e6;
+  --warning: #8a5a00;
   --warning-soft: #fbf2d9;
   --chart-income: #157a57;
-  --chart-expense: #f0906f;
+  --chart-expense: #ef7f70;
   --shadow-pop: 0 12px 32px rgb(20 32 26 / 0.14), 0 2px 6px rgb(20 32 26 / 0.06);
 }
 
@@ -40,14 +44,14 @@ html.dark {
   --primary-hover: #c6ee4d;
   --on-primary: #14201a;
   --hero: #1b2720;
-  --positive: #6fcfa3;
+  --positive: #6ad79f;
   --positive-soft: #18332a;
-  --negative: #f2978a;
-  --negative-soft: #3a211d;
+  --negative: #ff938a;
+  --negative-soft: #41201e;
   --warning: #e6ca7c;
   --warning-soft: #332b16;
-  --chart-income: #3fae83;
-  --chart-expense: #c65a44;
+  --chart-income: #45b58a;
+  --chart-expense: #c94f44;
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.5);
 }
 

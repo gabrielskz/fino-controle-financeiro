@@ -2,7 +2,7 @@ import { Check, CircleAlert, Inbox, Pencil, Repeat2, Search, Trash2 } from "luci
 
 import { Button, IconButton } from "@/components/ui/button";
 import { inputClass, Segmented } from "@/components/ui/field";
-import { Card, EmptyState, LoadingRows } from "@/components/ui/surface";
+import { Card, EmptyState, KindAmount, KindIcon, LoadingRows } from "@/components/ui/surface";
 import { formatCurrency, formatDate } from "@/lib/format";
 import type { Entry, EntryKind } from "@/lib/types";
 
@@ -31,12 +31,17 @@ interface EntryListProps {
 }
 
 export function EntryList({ entries, hasEntries, colorOf, loading, search, filter, onSearch, onFilter, onAdd, onEdit, onDelete, onToggle }: EntryListProps) {
+  const groups = [
+    { kind: "income", title: "Receitas", items: entries.filter((entry) => entry.kind === "income") },
+    { kind: "expense", title: "Despesas", items: entries.filter((entry) => entry.kind === "expense") },
+  ];
+
   return <Card title="Lançamentos">
     <div className="flex flex-col gap-3 border-b border-line p-5 pt-4 md:flex-row md:justify-between">
       <Segmented label="Filtrar lançamentos" options={filters} value={filter} onChange={onFilter} className="max-sm:[&>button]:px-1 max-sm:[&>button]:text-[13px]" />
       <div className="relative md:w-56"><Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" /><input type="search" aria-label="Buscar lançamento" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Buscar" className={`${inputClass} pl-10`} /></div>
     </div>
-    {loading ? <LoadingRows /> : entries.length ? <ul className="divide-y divide-line">{entries.map((entry) => <EntryRow key={entry.id} entry={entry} color={colorOf(entry)} onEdit={() => onEdit(entry)} onDelete={() => onDelete(entry)} onToggle={() => onToggle(entry)} />)}</ul>
+    {loading ? <LoadingRows /> : entries.length ? groups.map(({ kind, title, items }) => items.length > 0 && <section key={kind} aria-label={title} className="border-b border-line last:border-0"><h3 className={`flex items-center justify-between gap-4 px-5 py-2.5 text-sm font-semibold ${kind === "income" ? "bg-positive-soft text-positive" : "bg-negative-soft text-negative"}`}><span>{title}</span><span className="tabular-nums">{formatCurrency(items.reduce((sum, entry) => sum + entry.amount_cents, 0))}</span></h3><ul className="divide-y divide-line">{items.map((entry) => <EntryRow key={entry.id} entry={entry} color={colorOf(entry)} onEdit={() => onEdit(entry)} onDelete={() => onDelete(entry)} onToggle={() => onToggle(entry)} />)}</ul></section>)
       : hasEntries ? <EmptyState icon={<Search size={26} />} title="Nada encontrado" description="Nenhum lançamento deste mês combina com a busca ou o filtro." action={<Button variant="secondary" onClick={() => { onSearch(""); onFilter("all"); }}>Limpar filtros</Button>} />
         : <EmptyState icon={<Inbox size={26} />} title="Nenhum lançamento neste mês" description="Adicione a primeira conta ou receita." action={<Button onClick={onAdd}>Novo lançamento</Button>} />}
   </Card>;
@@ -50,15 +55,16 @@ function EntryRow({ entry, color, onEdit, onDelete, onToggle }: { entry: Entry; 
   const toggleLabel = settled ? "Marcar como pendente" : income ? "Marcar como recebido" : "Marcar como pago";
 
   return <li className="flex items-center gap-1 py-1.5 pl-2.5 pr-5 sm:pr-3">
-    <button type="button" onClick={onToggle} aria-label={`${toggleLabel}: ${entry.description}`} title={toggleLabel} className="group flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"><span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${settled ? "border-positive bg-positive text-surface" : overdue ? "border-negative group-hover:bg-negative-soft" : "border-line-strong group-hover:border-positive"}`}>{settled && <Check size={14} strokeWidth={3} />}</span></button>
+    <button type="button" onClick={onToggle} aria-label={`${toggleLabel}: ${entry.description}`} title={toggleLabel} className="group flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"><span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${settled ? "border-ink bg-ink text-surface" : overdue ? "border-warning group-hover:bg-warning-soft" : "border-line-strong group-hover:border-ink"}`}>{settled && <Check size={14} strokeWidth={3} />}</span></button>
     <button type="button" onClick={onEdit} aria-label={`Editar ${entry.description}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1.5 py-1.5 text-left">
+      <span className="max-sm:hidden"><KindIcon kind={entry.kind} /></span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5"><span className="truncate text-sm font-medium">{entry.description}</span>{entry.recurrence_id && <Repeat2 size={13} className="shrink-0 text-muted" aria-label="Recorrente" />}</span>
         <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><i className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} /><span className="truncate">{entry.category}{entry.installment_number && entry.installment_total ? ` · ${entry.installment_number}/${entry.installment_total}` : ""}</span></span>
       </span>
       <span className="shrink-0 text-right">
-        <span className={`block text-sm font-semibold tabular-nums ${income ? "text-positive" : ""}`}>{income ? "+ " : ""}{formatCurrency(entry.amount_cents)}</span>
-        <span className={`mt-0.5 flex items-center justify-end gap-1 text-xs ${overdue ? "font-medium text-negative" : "text-muted"}`}>{overdue && <CircleAlert size={12} />}{status}{entry.due_date ? ` · ${formatDate(entry.due_date)}` : ""}</span>
+        <KindAmount kind={entry.kind} cents={entry.amount_cents} />
+        <span className={`mt-0.5 flex items-center justify-end gap-1 text-xs ${overdue ? "font-medium text-warning" : "text-muted"}`}>{overdue && <CircleAlert size={12} />}{status}{entry.due_date ? ` · ${formatDate(entry.due_date)}` : ""}</span>
       </span>
     </button>
     <span className="flex max-sm:hidden"><IconButton label="Editar" onClick={onEdit}><Pencil size={16} /></IconButton><IconButton label="Excluir" tone="danger" onClick={onDelete}><Trash2 size={16} /></IconButton></span>
