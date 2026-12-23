@@ -204,10 +204,10 @@ function shiftEntryMonth(month: string, amount: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function shiftDueDate(dueDate: string | null, month: string, amount: number): string | null {
+function shiftDueDate(dueDate: string | null, amount: number): string | null {
   if (!dueDate) return null;
   const day = Number(dueDate.slice(8, 10));
-  return dueDateForMonth(shiftEntryMonth(month, amount), day);
+  return dueDateForMonth(shiftEntryMonth(dueDate.slice(0, 7), amount), day);
 }
 
 export async function createInstallmentEntries(
@@ -222,7 +222,7 @@ export async function createInstallmentEntries(
     amount_cents: baseAmount + (index < remainder ? 1 : 0),
     status: "pending",
     reference_month: shiftEntryMonth(payload.reference_month, index),
-    due_date: shiftDueDate(payload.due_date, payload.reference_month, index),
+    due_date: shiftDueDate(payload.due_date, index),
     installment_group_id: groupId,
     installment_number: index + 1,
     installment_total: installmentCount,

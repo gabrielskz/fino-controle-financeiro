@@ -37,7 +37,9 @@ export function shiftMonth(value: string, amount: number): string {
 export function parseCurrency(value: string): number {
   const sanitized = value.replace(/[^\d,.-]/g, "").trim();
   if (!sanitized) return 0;
-  const normalized = sanitized.includes(",")
+  // Sem vírgula, grupos de três dígitos após o ponto são milhares: "1.500" é 1500, "10.50" é 10,50.
+  const hasThousandsDots = /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(sanitized);
+  const normalized = sanitized.includes(",") || hasThousandsDots
     ? sanitized.replace(/\./g, "").replace(",", ".")
     : sanitized;
   const amount = Number(normalized);
