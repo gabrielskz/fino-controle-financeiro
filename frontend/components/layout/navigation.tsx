@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { Calculator, ChartColumn, House, LogOut, Menu, Plus, Repeat2, Settings, Tags, type LucideIcon } from "lucide-react";
+import { Calculator, ChartColumn, CreditCard, House, LogOut, Menu, Plus, Repeat2, Settings, Tags, type LucideIcon } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -23,12 +23,13 @@ interface NavigationProps {
 const items: Record<AppView, { label: string; icon: LucideIcon }> = {
   overview: { label: "Visão geral", icon: House },
   recurrences: { label: "Recorrências", icon: Repeat2 },
+  cards: { label: "Cartões", icon: CreditCard },
   reports: { label: "Relatórios", icon: ChartColumn },
   categories: { label: "Categorias", icon: Tags },
   settings: { label: "Conta", icon: Settings },
 };
 
-const desktopOrder: AppView[] = ["overview", "recurrences", "reports", "categories", "settings"];
+const desktopOrder: AppView[] = ["overview", "recurrences", "cards", "reports", "categories", "settings"];
 const rowClass = "flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:bg-subtle hover:text-ink lg:h-10";
 
 function signOut() {
@@ -54,7 +55,7 @@ export function Sidebar({ user, name, active, onNavigate, onNewEntry, onCalculat
 
 export function MobileNav({ user, active, onNavigate, onNewEntry, onCalculator }: NavigationProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const inMenu = active === "categories" || active === "settings";
+  const inMenu = active === "cards" || active === "categories" || active === "settings";
 
   function go(action: () => void) {
     setMenuOpen(false);
@@ -71,6 +72,7 @@ export function MobileNav({ user, active, onNavigate, onNewEntry, onCalculator }
     </nav>
     {menuOpen && <Dialog title="Mais opções" description={user.email} size="sm" onClose={() => setMenuOpen(false)}>
       <div className="-mx-3 space-y-1">
+        <button type="button" onClick={() => go(() => onNavigate("cards"))} className={rowClass}><CreditCard size={18} /> Cartões</button>
         <button type="button" onClick={() => go(() => onNavigate("categories"))} className={rowClass}><Tags size={18} /> Categorias</button>
         <button type="button" onClick={() => go(() => onNavigate("settings"))} className={rowClass}><Settings size={18} /> Conta</button>
         <button type="button" onClick={() => go(onCalculator)} className={rowClass}><Calculator size={18} /> Calculadora</button>

@@ -4,6 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 
 import { CalculatorPanel } from "@/components/calculator/calculator-panel";
+import { CardsView } from "@/components/cards/cards-view";
+import { InvoiceDialog } from "@/components/cards/invoice-dialog";
+import { PurchaseForm, type PurchaseDraft } from "@/components/cards/purchase-form";
+import { WaitingInvoices } from "@/components/cards/waiting-invoices";
 import { CategoriesView } from "@/components/categories/categories-view";
 import { EntryForm } from "@/components/entry-form";
 import { MobileNav, Sidebar } from "@/components/layout/navigation";
@@ -16,13 +20,14 @@ import { MonthSummary } from "@/components/overview/month-summary";
 import { RecurrencesView } from "@/components/recurrences/recurrences-view";
 import { ReportsView } from "@/components/reports/reports-view";
 import { AccountSettings } from "@/components/settings/account-settings";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { Notice } from "@/components/ui/surface";
-import { createCategory, createEntry, createInstallmentEntries, deleteCategory, deleteEntry, getCategories, getDashboard, markMonthExpensesPaid, updateEntry, type DeleteEntryScope } from "@/lib/api";
+import { createCategory, createEntry, createInstallmentEntries, deleteCardPurchase, deleteCategory, deleteEntry, getCategories, getDashboard, markMonthExpensesPaid, updateEntry, type DeleteEntryScope } from "@/lib/api";
 import { neutralCategoryColor, suggestCategoryColor, withCurrentPalette } from "@/lib/category-colors";
 import { errorMessage } from "@/lib/errors";
 import { currentMonth, formatMonth } from "@/lib/format";
 import { fetchUserName, userName } from "@/lib/profile";
-import type { AppView, Category, DashboardData, Entry, EntryKind, EntrySubmission } from "@/lib/types";
+import type { AppView, CardPurchase, Category, DashboardData, Entry, EntryKind, EntryPayload, EntryStatus, EntrySubmission } from "@/lib/types";
 
 export function Dashboard({ user }: { user: User }) {
   const sessionName = userName(user);
@@ -41,6 +46,9 @@ export function Dashboard({ user }: { user: User }) {
   const [formKind, setFormKind] = useState<EntryKind>("expense");
   const [editing, setEditing] = useState<Entry | null>(null);
   const [deleting, setDeleting] = useState<Entry | null>(null);
+  const [invoice, setInvoice] = useState<{ entry: Entry; status: EntryStatus } | null>(null);
+  const [purchase, setPurchase] = useState<PurchaseDraft | null>(null);
+  const [deletingPurchase, setDeletingPurchase] = useState<CardPurchase | null>(null);
   const [saving, setSaving] = useState(false);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [savedMonth, setSavedMonth] = useState("");
@@ -96,7 +104,8 @@ export function Dashboard({ user }: { user: User }) {
     entriesRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
   function openNew(kind: EntryKind, amountCents = 0) { setEditing(null); setFormKind(kind); setInitialAmountCents(amountCents); setFormOpen(true); }
-  function openEdit(entry: Entry) { setEditing(entry); setFormKind(entry.kind); setInitialAmountCents(0); setFormOpen(true); }
+  function openInvoice(entry: Entry, status = entry.status) { setInvoice({ entry, status }); }
+  function openEdit(entry: Entry) { if (entry.invoice) return openInvoice(entry); setEditing(entry); setFormKind(entry.kind); setInitialAmountCents(0); setFormOpen(true); }
   function closeForm() { setFormOpen(false); setEditing(null); setInitialAmountCents(0); }
 
   async function saveEntry({ payload, installment_count }: EntrySubmission) {
@@ -113,6 +122,15 @@ export function Dashboard({ user }: { user: User }) {
     } finally { setSaving(false); }
   }
 
+  async function saveInvoice(entry: Entry, payload: Partial<EntryPayload>) {
+    setSaving(true);
+    try {
+      await updateEntry(entry.id, payload);
+      setInvoice(null);
+      await reloadDashboard();
+    } finally { setSaving(false); }
+  }
+
   async function payAllExpenses() {
     setSettlingMonth(true);
     setSettlementError("");
@@ -125,6 +143,7 @@ export function Dashboard({ user }: { user: User }) {
   }
 
   async function toggleStatus(entry: Entry) {
+    if (entry.invoice?.waiting) return openInvoice(entry, "paid");
     const settled = entry.kind === "expense" ? "paid" : "received";
     try {
       await updateEntry(entry.id, { status: entry.status === settled ? "pending" : settled });
@@ -144,6 +163,7 @@ export function Dashboard({ user }: { user: User }) {
     return { entries: (data?.entries ?? []).filter(matches), previous: (data?.previous_pending ?? []).filter(matches) };
   }, [data?.entries, data?.previous_pending, filter, search]);
 
+  const cards = data?.cards ?? [];
   const colorOf = (kind: EntryKind, name: string) => categories.find((category) => category.kind === kind && category.name === name)?.color ?? neutralCategoryColor;
   const navigation = { user, name, active: view, onNavigate: navigate, onNewEntry: () => openNew("expense"), onCalculator: () => setCalculatorOpen(true) };
 
@@ -158,6 +178,7 @@ export function Dashboard({ user }: { user: User }) {
         {errorNotice && <div className="mt-4">{errorNotice}</div>}
         {savedMonth && <div className="mt-4"><Notice tone="success"><span className="flex items-center justify-between gap-3">Lançamento salvo em {formatMonth(savedMonth).toLocaleLowerCase("pt-BR")}.<button type="button" onClick={() => changeMonth(savedMonth)} className="shrink-0 font-semibold underline">Ver mês</button></span></Notice></div>}
         <MonthSummary data={data} loading={loading} onAdd={openNew} onShowPending={showPending} />
+        {!loading && month <= currentMonth() && <WaitingInvoices entries={[...(data?.previous_pending ?? []), ...(data?.entries ?? [])].filter((entry) => entry.invoice?.waiting)} onOpen={openInvoice} />}
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div ref={entriesRef} className="min-w-0 scroll-mt-4"><EntryList entries={entries} previous={previous} hasEntries={Boolean(data?.entries.length || data?.previous_pending.length)} colorOf={(entry) => colorOf(entry.kind, entry.category)} loading={loading} search={search} filter={filter} onSearch={setSearch} onFilter={setFilter} onAdd={() => openNew("expense")} onEdit={openEdit} onDelete={setDeleting} onToggle={(entry) => void toggleStatus(entry)} /></div>
           <CategoryBreakdown title="Despesas por categoria" totals={data?.categories ?? []} loading={loading} colorOf={(name) => colorOf("expense", name)} />
@@ -165,11 +186,15 @@ export function Dashboard({ user }: { user: User }) {
       </>}
       {view === "categories" && <CategoriesView categories={categories} onCreate={async (name, kind, color) => { await addCategory(name, kind, color); }} onDelete={removeCategory} />}
       {view === "recurrences" && <RecurrencesView categories={categories} onCreateCategory={addCategory} onChanged={reloadDashboard} />}
+      {view === "cards" && <CardsView cards={cards} loading={loading} categories={categories} onCreateCategory={addCategory} onChanged={() => reloadDashboard({ quiet: true })} onPurchase={setPurchase} />}
       {view === "reports" && <ReportsView colorOf={(name) => colorOf("expense", name)} />}
       {view === "settings" && <AccountSettings user={user} name={name} />}
     </main>
     <MobileNav {...navigation} />
-    {formOpen && <EntryForm month={month} entry={editing} initialKind={formKind} initialAmountCents={initialAmountCents} categories={categories} saving={saving} onClose={closeForm} onSave={saveEntry} onDelete={(entry) => { closeForm(); setDeleting(entry); }} onCreateCategory={addCategory} />}
+    {formOpen && <EntryForm month={month} entry={editing} initialKind={formKind} initialAmountCents={initialAmountCents} categories={categories} saving={saving} onClose={closeForm} onSave={saveEntry} onDelete={(entry) => { closeForm(); setDeleting(entry); }} onCreateCategory={addCategory} onCardPurchase={cards.length ? (draft) => { closeForm(); setPurchase(draft); } : undefined} />}
+    {invoice && <InvoiceDialog entry={invoice.entry} initialStatus={invoice.status} saving={saving} onClose={() => setInvoice(null)} onSave={(payload) => saveInvoice(invoice.entry, payload)} onDelete={() => { setInvoice(null); setDeleting(invoice.entry); }} onAddPurchase={() => { setInvoice(null); setPurchase({ card_id: invoice.entry.recurrence_id ?? undefined, first_month: invoice.entry.reference_month }); }} />}
+    {purchase && <PurchaseForm cards={cards} draft={purchase} onClose={() => setPurchase(null)} onSaved={() => reloadDashboard({ quiet: true })} onDelete={(item) => { setPurchase(null); setDeletingPurchase(item); }} />}
+    {deletingPurchase && <ConfirmDialog title={`Excluir a compra "${deletingPurchase.description}"?`} description="As parcelas saem das faturas que ainda estão sem total. Os totais que você já digitou não mudam." confirmLabel="Excluir" onConfirm={async () => { await deleteCardPurchase(deletingPurchase.id); await reloadDashboard({ quiet: true }); }} onClose={() => setDeletingPurchase(null)} />}
     <CalculatorPanel open={calculatorOpen} onClose={() => setCalculatorOpen(false)} onCreateEntry={openNew} />
     {deleting && <DeleteEntryDialog entry={deleting} onConfirm={(scope) => removeEntry(deleting, scope)} onClose={() => setDeleting(null)} />}
     {nameRequest === "open" && <NameDialog onSaved={() => setNameRequest("none")} onPostpone={() => setNameRequest("postponed")} />}

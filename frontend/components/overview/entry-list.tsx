@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, CircleAlert, Inbox, Pencil, Repeat2, Search, Trash2 } from "lucide-react";
+import { Check, CircleAlert, CreditCard, Inbox, Pencil, Repeat2, Search, Trash2 } from "lucide-react";
 
 import { Button, IconButton } from "@/components/ui/button";
 import { inputClass, Segmented } from "@/components/ui/field";
@@ -61,18 +61,20 @@ function EntryRow({ entry, color, showMonth, onEdit, onDelete, onToggle }: { ent
   const settled = entry.status !== "pending";
   const overdue = isOverdue(entry, todayDate());
   const status = settled ? income ? "Recebido" : "Pago" : overdue ? "Vencida" : income ? "A receber" : "A pagar";
-  const toggleLabel = settled ? "Marcar como pendente" : income ? "Marcar como recebido" : "Marcar como pago";
+  const waiting = entry.invoice?.waiting;
+  const installments = entry.invoice?.installments.length ?? 0;
+  const toggleLabel = waiting ? "Digitar o total e marcar como pago" : settled ? "Marcar como pendente" : income ? "Marcar como recebido" : "Marcar como pago";
 
   return <li className="flex items-center gap-1 py-1.5 pl-2.5 pr-5 sm:pr-3">
     <button type="button" onClick={onToggle} aria-label={`${toggleLabel}: ${entry.description}`} title={toggleLabel} className="group flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"><span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors ${settled ? "border-ink bg-ink text-surface" : overdue ? "border-warning group-hover:bg-warning-soft" : "border-line-strong group-hover:border-ink"}`}>{settled && <Check size={14} strokeWidth={3} />}</span></button>
     <button type="button" onClick={onEdit} aria-label={`Editar ${entry.description}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1.5 py-1.5 text-left">
       <span className="max-sm:hidden"><KindIcon kind={entry.kind} /></span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5"><span className="truncate text-sm font-medium">{entry.description}</span>{entry.recurrence_id && <Repeat2 size={13} className="shrink-0 text-muted" aria-label="Recorrente" />}</span>
-        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><i className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} /><span className="truncate">{entry.category}{entry.installment_number && entry.installment_total ? ` · ${entry.installment_number}/${entry.installment_total}` : ""}{showMonth ? ` · ${formatMonth(entry.reference_month)}` : ""}</span></span>
+        <span className="flex items-center gap-1.5"><span className="truncate text-sm font-medium">{entry.description}</span>{entry.invoice ? <CreditCard size={13} className="shrink-0 text-muted" aria-label="Cartão de crédito" /> : entry.recurrence_id && <Repeat2 size={13} className="shrink-0 text-muted" aria-label="Recorrente" />}</span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><i className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} /><span className="truncate">{entry.category}{entry.installment_number && entry.installment_total ? ` · ${entry.installment_number}/${entry.installment_total}` : ""}{installments ? waiting ? ` · ${formatCurrency(entry.amount_cents)} em parcelas` : ` · ${installments} ${installments === 1 ? "parcela" : "parcelas"}` : ""}{showMonth ? ` · ${formatMonth(entry.reference_month)}` : ""}</span></span>
       </span>
       <span className="shrink-0 text-right">
-        <KindAmount kind={entry.kind} cents={entry.amount_cents} />
+        {waiting ? <span className="text-sm font-semibold underline underline-offset-4">Digitar total</span> : <KindAmount kind={entry.kind} cents={entry.amount_cents} />}
         <span className={`mt-0.5 flex items-center justify-end gap-1 text-xs ${overdue ? "font-medium text-warning" : "text-muted"}`}>{overdue && <CircleAlert size={12} />}{status}{entry.due_date ? ` · ${formatDate(entry.due_date)}` : ""}</span>
       </span>
     </button>

@@ -1,6 +1,6 @@
 export type EntryKind = "income" | "expense";
 export type EntryStatus = "pending" | "paid" | "received";
-export type AppView = "overview" | "categories" | "recurrences" | "reports" | "settings";
+export type AppView = "overview" | "cards" | "categories" | "recurrences" | "reports" | "settings";
 
 export interface Entry {
   id: string;
@@ -19,6 +19,22 @@ export interface Entry {
   installment_total: number | null;
   created_at: string;
   updated_at: string;
+  /** Presente só nas faturas de cartão. Não existe no banco: é preenchido na leitura. */
+  invoice?: Invoice;
+}
+
+export interface CardInstallment {
+  purchase_id: string;
+  description: string;
+  number: number;
+  total: number;
+  amount_cents: number;
+}
+
+export interface Invoice {
+  /** Ainda sem o total digitado; até lá, o valor do lançamento é a soma das parcelas. */
+  waiting: boolean;
+  installments: CardInstallment[];
 }
 
 export interface EntryPayload {
@@ -62,14 +78,33 @@ export interface Recurrence {
   end_month: string | null;
   notes: string | null;
   active: boolean;
+  /** Cartão de crédito: gera a fatura do mês sem valor, à espera do total. */
+  is_card: boolean;
   created_at: string;
   updated_at: string;
 }
 
 export type RecurrencePayload = Omit<
   Recurrence,
-  "id" | "user_id" | "created_at" | "updated_at"
->;
+  "id" | "user_id" | "is_card" | "created_at" | "updated_at"
+> & { is_card?: boolean };
+
+export interface CardPurchase {
+  id: string;
+  user_id: string;
+  card_id: string;
+  description: string;
+  amount_cents: number;
+  installment_total: number;
+  first_month: string;
+  created_at: string;
+}
+
+export type CardPurchasePayload = Omit<CardPurchase, "id" | "user_id" | "created_at">;
+
+export interface CreditCard extends Recurrence {
+  purchases: CardPurchase[];
+}
 
 export interface CategoryTotal {
   category: string;
@@ -88,6 +123,7 @@ export interface DashboardData {
   entries: Entry[];
   /** Despesas pendentes de meses anteriores. Só vem preenchido no mês atual e não entra nos totais. */
   previous_pending: Entry[];
+  cards: CreditCard[];
 }
 
 export interface MonthlyReport {

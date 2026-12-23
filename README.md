@@ -17,6 +17,7 @@ Aplicação web de controle financeiro pessoal para acompanhar receitas, despesa
 - Pagamento em lote das despesas pendentes do mês
 - Categorias personalizadas
 - Lançamentos recorrentes
+- Cartões de crédito: a fatura de cada mês é criada sozinha e espera só o total; as compras parceladas já fazem parte dele
 - Relatórios por período, média dos meses com lançamentos e maiores despesas
 - Exportação de dados em CSV e PDF
 - Alteração de nome, e-mail e senha dentro do aplicativo
@@ -78,6 +79,7 @@ Acesse [http://localhost:3000](http://localhost:3000).
 supabase/migrations/001_initial_schema.sql
 supabase/migrations/002_installments_and_account.sql
 supabase/migrations/003_recurrence_exceptions.sql
+supabase/migrations/004_credit_cards.sql
 ```
 
 4. Copie a Project URL e a Publishable key para o `.env.local`.
@@ -91,9 +93,10 @@ Se você já executou a migração `001`, abra o **SQL Editor** do Supabase e ex
 ```text
 supabase/migrations/002_installments_and_account.sql
 supabase/migrations/003_recurrence_exceptions.sql
+supabase/migrations/004_credit_cards.sql
 ```
 
-Execute somente os arquivos que ainda não foram aplicados. A migração `003` corrige a exclusão de lançamentos gerados por recorrências. Depois, publique novamente o projeto na Vercel.
+Execute somente os arquivos que ainda não foram aplicados. A migração `003` corrige a exclusão de lançamentos gerados por recorrências e a `004` cria os cartões de crédito; sem ela, o aplicativo não carrega os lançamentos. Depois, publique novamente o projeto na Vercel.
 
 ### Autenticação
 

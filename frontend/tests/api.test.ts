@@ -311,7 +311,7 @@ describe("leitura e gravação em lote", () => {
     await createRecurrence(recurrence());
     db.requests = 0;
     expect(await getReportEntries("2026-01", "2030-12")).toHaveLength(60);
-    expect(db.requests).toBeLessThanOrEqual(5);
+    expect(db.requests).toBeLessThanOrEqual(7);
   });
 
   it("grava o que falta quando outra aba cria parte dos lançamentos ao mesmo tempo", async () => {

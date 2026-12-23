@@ -1,8 +1,12 @@
+import { entryDescription, installmentsInMonth, lastInstallmentMonth, mentions, splitAmount, sumInstallments, withInvoices } from "@/lib/cards";
 import { friendlyMessage } from "@/lib/errors";
 import { currentMonth, shiftMonth } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type {
+  CardPurchase,
+  CardPurchasePayload,
   Category,
+  CreditCard,
   DashboardData,
   Entry,
   EntryKind,
@@ -146,7 +150,7 @@ async function insertMissingEntries(
       .filter((item) => item.start_month <= month && (!item.end_month || item.end_month >= month))
       .filter((item) => !filled.has(`${item.id}|${month}`))
       .map((item) => ({
-        description: item.description,
+        description: entryDescription(item),
         amount_cents: item.amount_cents,
         kind: item.kind,
         category: item.category,
@@ -180,7 +184,22 @@ export async function materializeRecurrences(fromMonth: string, toMonth = fromMo
   if (data?.length) await insertMissingEntries(data as Recurrence[], fromMonth, toMonth);
 }
 
-export async function getEntries(
+/** Cartões com as compras parceladas de cada um. */
+export async function getCards(): Promise<CreditCard[]> {
+  const supabase = createClient();
+  const [{ data, error }, purchases] = await Promise.all([
+    supabase.from("recurrences").select("*").eq("is_card", true).order("description"),
+    fetchAll((from, to) => supabase.from("card_purchases").select("*").order("created_at").order("id").range(from, to)),
+  ]);
+  throwIfError(error);
+  return ((data ?? []) as Recurrence[]).map((card) => ({
+    ...card,
+    purchases: (purchases as CardPurchase[]).filter((purchase) => purchase.card_id === card.id),
+  }));
+}
+
+/** Lançamentos como estão no banco. Quem exibe ou soma precisa passar por withInvoices. */
+async function getEntries(
   fromMonth: string,
   toMonth = fromMonth,
   { onlyPendingExpenses = false } = {},
@@ -207,19 +226,23 @@ async function getPreviousPendingExpenses(month: string): Promise<Entry[]> {
 
 export async function getReportEntries(fromMonth: string, toMonth: string): Promise<Entry[]> {
   await materializeRecurrences(fromMonth, toMonth);
-  return getEntries(fromMonth, toMonth);
+  const [cards, rows] = await Promise.all([getCards(), getEntries(fromMonth, toMonth)]);
+  // Fatura sem total nem parcelas ainda não é um gasto.
+  return withInvoices(rows, cards).filter((entry) => entry.amount_cents > 0);
 }
 
 export async function getDashboard(month: string): Promise<DashboardData> {
   await materializeRecurrences(month);
-  const [entries, previousPending] = await Promise.all([
+  const [cards, monthRows, previousRows] = await Promise.all([
+    getCards(),
     getEntries(month),
     month === currentMonth() ? getPreviousPendingExpenses(month) : [],
   ]);
+  const entries = withInvoices(monthRows, cards);
   const income = entries.filter((item) => item.kind === "income").reduce((sum, item) => sum + item.amount_cents, 0);
   const expense = entries.filter((item) => item.kind === "expense").reduce((sum, item) => sum + item.amount_cents, 0);
   const categoryMap = new Map<string, number>();
-  entries.filter((item) => item.kind === "expense").forEach((item) => {
+  entries.filter((item) => item.kind === "expense" && item.amount_cents > 0).forEach((item) => {
     categoryMap.set(item.category, (categoryMap.get(item.category) ?? 0) + item.amount_cents);
   });
 
@@ -235,7 +258,8 @@ export async function getDashboard(month: string): Promise<DashboardData> {
       .map(([category, amount_cents]) => ({ category, amount_cents }))
       .sort((a, b) => b.amount_cents - a.amount_cents),
     entries,
-    previous_pending: previousPending,
+    previous_pending: withInvoices(previousRows, cards),
+    cards,
   };
 }
 
@@ -259,11 +283,9 @@ export async function createInstallmentEntries(
     throw new Error("O valor total é baixo demais para essa quantidade de parcelas.");
   }
   const groupId = crypto.randomUUID();
-  const baseAmount = Math.floor(payload.amount_cents / installmentCount);
-  const remainder = payload.amount_cents % installmentCount;
-  const rows = Array.from({ length: installmentCount }, (_, index) => ({
+  const rows = splitAmount(payload.amount_cents, installmentCount).map((amount_cents, index) => ({
     ...payload,
-    amount_cents: baseAmount + (index < remainder ? 1 : 0),
+    amount_cents,
     status: "pending",
     reference_month: shiftMonth(payload.reference_month, index),
     due_date: shiftDueDate(payload.due_date, index),
@@ -385,6 +407,7 @@ export async function deleteEntry(
   if (!data) throw new Error("O lançamento não foi encontrado ou não pôde ser excluído.");
 }
 
+/** Faturas sem total ficam de fora: não dá para pagar um valor que a pessoa ainda não informou. */
 export async function markMonthExpensesPaid(month: string): Promise<number> {
   const { data, error } = await createClient()
     .from("entries")
@@ -392,6 +415,7 @@ export async function markMonthExpensesPaid(month: string): Promise<number> {
     .eq("reference_month", month)
     .eq("kind", "expense")
     .eq("status", "pending")
+    .gt("amount_cents", 0)
     .select("id");
   throwIfError(error);
   return data?.length ?? 0;
@@ -406,6 +430,7 @@ export async function getRecurrences(): Promise<Recurrence[]> {
   const { data, error } = await createClient()
     .from("recurrences")
     .select("*")
+    .eq("is_card", false)
     .order("active", { ascending: false })
     .order("description");
   throwIfError(error);
@@ -427,7 +452,7 @@ async function updatePendingRecurrenceEntries(
   const supabase = createClient();
   const next = { ...previous, ...payload };
   const changes: Partial<EntryPayload> = {};
-  if (next.description !== previous.description) changes.description = next.description;
+  if (next.description !== previous.description) changes.description = entryDescription(next);
   if (next.amount_cents !== previous.amount_cents) changes.amount_cents = next.amount_cents;
   if (next.kind !== previous.kind) changes.kind = next.kind;
   if (next.category !== previous.category) changes.category = next.category;
@@ -549,5 +574,70 @@ export async function deleteRecurrence(id: string, fromMonth: string): Promise<v
   throwIfError(entriesError);
 
   const { error } = await supabase.from("recurrences").delete().eq("id", id);
+  throwIfError(error);
+}
+
+/** Exclui o cartão e as faturas de fromMonth em diante. As anteriores ficam no histórico. */
+export async function deleteCard(card: CreditCard, fromMonth: string): Promise<void> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("entries")
+    .select("id, reference_month")
+    .eq("recurrence_id", card.id)
+    .eq("amount_cents", 0)
+    .lt("reference_month", fromMonth);
+  throwIfError(error);
+  // As parcelas somem com o cartão, então as faturas antigas sem total guardam a soma delas antes disso.
+  const results = await Promise.all((data ?? []).map(({ id, reference_month }) => {
+    const amount_cents = sumInstallments(installmentsInMonth(card.purchases, reference_month));
+    return amount_cents
+      ? supabase.from("entries").update({ amount_cents }).eq("id", id)
+      : supabase.from("entries").delete().eq("id", id);
+  }));
+  results.forEach((result) => throwIfError(result.error));
+  await deleteRecurrence(card.id, fromMonth);
+}
+
+/** Última despesa lançada à mão, de fromMonth em diante, que cita o cartão. */
+export async function lastManualInvoice(cardName: string, fromMonth: string): Promise<Pick<Entry, "category" | "reference_month"> | null> {
+  const rows = await fetchAll((from, to) =>
+    createClient()
+      .from("entries")
+      .select("description, category, reference_month")
+      .eq("kind", "expense")
+      .is("recurrence_id", null)
+      .gte("reference_month", fromMonth)
+      .order("reference_month", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
+  return rows.find((row) => mentions(row.description, cardName)) ?? null;
+}
+
+/** Uma fatura excluída volta a existir quando uma compra passa a ter parcela nela. */
+async function restoreInvoices(purchase: CardPurchasePayload): Promise<void> {
+  const { error } = await createClient()
+    .from("recurrence_exceptions")
+    .delete()
+    .eq("recurrence_id", purchase.card_id)
+    .gte("reference_month", purchase.first_month)
+    .lte("reference_month", lastInstallmentMonth(purchase));
+  throwIfError(error);
+}
+
+/** Cria a compra parcelada ou, com id, altera uma existente. */
+export async function saveCardPurchase(payload: CardPurchasePayload, id?: string): Promise<CardPurchase> {
+  if (payload.amount_cents < payload.installment_total) {
+    throw new Error("O valor total é baixo demais para essa quantidade de parcelas.");
+  }
+  await restoreInvoices(payload);
+  const table = createClient().from("card_purchases");
+  const { data, error } = await (id ? table.update(payload).eq("id", id) : table.insert(payload)).select().single();
+  throwIfError(error);
+  return data as CardPurchase;
+}
+
+export async function deleteCardPurchase(id: string): Promise<void> {
+  const { error } = await createClient().from("card_purchases").delete().eq("id", id);
   throwIfError(error);
 }

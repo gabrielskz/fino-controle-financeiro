@@ -3,6 +3,7 @@
 import { FormEvent, useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
 
+import type { PurchaseDraft } from "@/components/cards/purchase-form";
 import { CategoryPicker } from "@/components/category-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -25,9 +26,11 @@ interface EntryFormProps {
   onSave: (submission: EntrySubmission) => Promise<void>;
   onDelete: (entry: Entry) => void;
   onCreateCategory: (name: string, kind: EntryKind) => Promise<Category>;
+  /** Presente só para quem tem cartão cadastrado. */
+  onCardPurchase?: (draft: PurchaseDraft) => void;
 }
 
-export function EntryForm({ month, entry, initialKind, initialAmountCents = 0, categories, saving, onClose, onSave, onDelete, onCreateCategory }: EntryFormProps) {
+export function EntryForm({ month, entry, initialKind, initialAmountCents = 0, categories, saving, onClose, onSave, onDelete, onCreateCategory, onCardPurchase }: EntryFormProps) {
   const [kind, setKind] = useState<EntryKind>(entry?.kind ?? initialKind);
   const availableCategories = useMemo(() => withCurrentCategory(categories, kind, entry), [categories, kind, entry]);
   const [description, setDescription] = useState(entry?.description ?? "");
@@ -96,6 +99,7 @@ export function EntryForm({ month, entry, initialKind, initialAmountCents = 0, c
       {kind === "expense" && !entry && <div className="rounded-xl border border-line p-4">
         <label className="flex cursor-pointer items-center gap-3 text-sm font-medium"><input type="checkbox" checked={installmentEnabled} onChange={(event) => setInstallmentEnabled(event.target.checked)} className="h-4 w-4 accent-(--primary)" /> Dividir em parcelas</label>
         {installmentEnabled && <div className="mt-4 flex items-end gap-4"><Field label="Parcelas" className="w-24 shrink-0"><input type="number" inputMode="numeric" min={2} max={120} value={installmentText} onChange={(event) => setInstallmentText(event.target.value)} className={inputClass} /></Field><p className="pb-1 text-sm text-muted"><strong className="block font-semibold text-ink">{installmentCount > 1 ? `${installmentCount}x de cerca de ${formatCurrency(Math.floor(parseCurrency(amount) / installmentCount))}` : "De 2 a 120 parcelas"}</strong>Uma parcela em cada mês</p></div>}
+        {installmentEnabled && onCardPurchase && <p className="mt-4 text-sm text-muted">Foi no cartão de crédito? <button type="button" onClick={() => onCardPurchase({ description, amount, installments: installmentText })} className="font-semibold text-ink underline underline-offset-4">Lançar na fatura</button></p>}
       </div>}
       <Field label="Observações" hint="opcional"><textarea value={notes} maxLength={1000} onChange={(event) => setNotes(event.target.value)} rows={2} className={`${inputClass} h-auto! resize-none py-2.5`} /></Field>
       {error && <Notice tone="error">{error}</Notice>}
