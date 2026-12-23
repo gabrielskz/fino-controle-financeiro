@@ -6,7 +6,8 @@ import { Check, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field, inputClass, KindToggle } from "@/components/ui/field";
-import { Card, errorMessage, Notice, PageHeader } from "@/components/ui/surface";
+import { Card, Notice, PageHeader } from "@/components/ui/surface";
+import { errorMessage } from "@/lib/errors";
 import type { Category, EntryKind } from "@/lib/types";
 
 const colors = [
@@ -64,7 +65,7 @@ function CategoryForm({ onClose, onCreate }: { onClose: () => void; onCreate: Ca
       await onCreate(name, kind, color);
       onClose();
     } catch (caught) {
-      setError(errorMessage(caught));
+      setError(errorMessage(caught, "Não foi possível criar a categoria."));
       setSaving(false);
     }
   }

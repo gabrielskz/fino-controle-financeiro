@@ -25,7 +25,3 @@ export function EmptyState({ icon, title, description, action }: { icon: ReactNo
 export function LoadingRows({ rows = 4 }: { rows?: number }) {
   return <div role="status" aria-label="Carregando" className="animate-pulse divide-y divide-line">{Array.from({ length: rows }, (_, index) => <div key={index} className="flex items-center gap-3 px-5 py-4"><div className="h-6 w-6 rounded-full bg-subtle" /><div className="flex-1 space-y-2"><div className="h-3 w-40 rounded bg-subtle" /><div className="h-2.5 w-24 rounded bg-subtle" /></div><div className="h-3 w-16 rounded bg-subtle" /></div>)}</div>;
 }
-
-export function errorMessage(caught: unknown): string {
-  return caught instanceof Error ? caught.message : "Não foi possível concluir a operação.";
-}

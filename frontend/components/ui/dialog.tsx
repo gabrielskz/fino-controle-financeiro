@@ -4,7 +4,8 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { X } from "lucide-react";
 
 import { Button, IconButton } from "@/components/ui/button";
-import { errorMessage, Notice } from "@/components/ui/surface";
+import { Notice } from "@/components/ui/surface";
+import { errorMessage } from "@/lib/errors";
 
 interface DialogProps {
   title: string;

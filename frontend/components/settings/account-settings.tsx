@@ -6,8 +6,9 @@ import type { User } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Field, inputClass, PasswordInput } from "@/components/ui/field";
-import { errorMessage, Notice, PageHeader } from "@/components/ui/surface";
+import { Notice, PageHeader } from "@/components/ui/surface";
 import { deleteOwnAccount } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/client";
 
 export function AccountSettings({ user }: { user: User }) {
