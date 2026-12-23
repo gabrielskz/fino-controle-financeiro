@@ -10,7 +10,7 @@ import { EntryForm } from "@/components/entry-form";
 import { RecurrencesView } from "@/components/recurrences/recurrences-view";
 import { ReportsView } from "@/components/reports/reports-view";
 import { AccountSettings } from "@/components/settings/account-settings";
-import { createCategory, createEntry, createInstallmentEntries, deleteCategory, deleteEntry, getCategories, getDashboard, markMonthExpensesPaid, updateEntry } from "@/lib/api";
+import { createCategory, createEntry, createInstallmentEntries, deleteCategory, deleteEntry, getCategories, getDashboard, markMonthExpensesPaid, updateEntry, type DeleteEntryScope } from "@/lib/api";
 import { currentMonth, formatCurrency, formatDate, formatMonth, shiftMonth } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type { AppView, Category, DashboardData, Entry, EntryKind, EntrySubmission } from "@/lib/types";
@@ -83,16 +83,22 @@ export function Dashboard({ user }: { user: User }) {
   }
 
   async function removeEntry(entry: Entry) {
-    let scope: "month" | "future" | "similar-future" = "month";
+    let scope: DeleteEntryScope = "month";
 
     if (entry.recurrence_id) {
       const removeFuture = window.confirm(`"${entry.description}" é recorrente.\n\nOK: remover de ${formatMonth(entry.reference_month)} em diante\nCancelar: remover somente este mês`);
       if (removeFuture) scope = "future";
       else if (!window.confirm(`Remover "${entry.description}" somente de ${formatMonth(entry.reference_month)}? A recorrência continuará nos próximos meses.`)) return;
+    } else if (entry.installment_group_id) {
+      const removeOnly = window.confirm(`"${entry.description}" é a parcela ${entry.installment_number} de ${entry.installment_total}.\n\nOK: remover somente esta parcela\nCancelar: ver opção para remover o parcelamento inteiro`);
+      if (!removeOnly) {
+        if (!window.confirm(`Remover todas as parcelas de "${entry.description}"?\n\nSerão removidas as parcelas de todos os meses, inclusive as anteriores e as já pagas.`)) return;
+        scope = "installments";
+      }
     } else {
       const removeOnly = window.confirm(`Remover "${entry.description}"?\n\nOK: remover somente este lançamento\nCancelar: ver opção para limpar lançamentos iguais nos próximos meses`);
       if (!removeOnly) {
-        const removeSimilar = window.confirm(`Remover todos os lançamentos iguais a "${entry.description}" de ${formatMonth(entry.reference_month)} em diante?\n\nSerão removidos apenas lançamentos sem recorrência vinculada com a mesma descrição, valor, tipo e categoria.`);
+        const removeSimilar = window.confirm(`Remover todos os lançamentos iguais a "${entry.description}" de ${formatMonth(entry.reference_month)} em diante?\n\nSerão removidos apenas lançamentos avulsos (sem recorrência nem parcelamento) com a mesma descrição, valor, tipo e categoria.`);
         if (!removeSimilar) return;
         scope = "similar-future";
       }

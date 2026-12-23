@@ -277,13 +277,27 @@ async function stopRecurrenceFromMonth(recurrenceId: string, month: string): Pro
   throwIfError(updateError);
 }
 
+export type DeleteEntryScope = "month" | "future" | "similar-future" | "installments";
+
 export async function deleteEntry(
-  entry: Pick<Entry, "id" | "description" | "amount_cents" | "kind" | "category" | "recurrence_id" | "reference_month">,
-  scope: "month" | "future" | "similar-future" = "month",
+  entry: Pick<Entry, "id" | "description" | "amount_cents" | "kind" | "category" | "recurrence_id" | "reference_month" | "installment_group_id">,
+  scope: DeleteEntryScope = "month",
 ): Promise<void> {
   const supabase = createClient();
   if (entry.recurrence_id && scope === "future") {
     await stopRecurrenceFromMonth(entry.recurrence_id, entry.reference_month);
+    return;
+  }
+
+  if (scope === "installments") {
+    if (!entry.installment_group_id) throw new Error("Este lançamento não faz parte de um parcelamento.");
+    const { data, error } = await supabase
+      .from("entries")
+      .delete()
+      .eq("installment_group_id", entry.installment_group_id)
+      .select("id");
+    throwIfError(error);
+    if (!data?.length) throw new Error("O parcelamento não foi encontrado ou não pôde ser excluído.");
     return;
   }
 
@@ -296,6 +310,7 @@ export async function deleteEntry(
       .eq("kind", entry.kind)
       .eq("category", entry.category)
       .is("recurrence_id", null)
+      .is("installment_group_id", null)
       .gte("reference_month", entry.reference_month);
     throwIfError(error);
     return;
