@@ -86,6 +86,8 @@ export interface DashboardData {
   pending_income_cents: number;
   categories: CategoryTotal[];
   entries: Entry[];
+  /** Despesas pendentes de meses anteriores. Só vem preenchido no mês atual e não entra nos totais. */
+  previous_pending: Entry[];
 }
 
 export interface MonthlyReport {

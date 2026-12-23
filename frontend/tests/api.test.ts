@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createInstallmentEntries,
@@ -362,6 +362,32 @@ describe("totais", () => {
   it("getDashboard devolve zeros em um mês vazio", async () => {
     expect(await getDashboard("2026-01")).toMatchObject({
       income_cents: 0, expense_cents: 0, balance_cents: 0, categories: [], entries: [],
+    });
+  });
+
+  describe("despesas pendentes de meses anteriores", () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 2, 10) }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    const pendingIds = async (month: string) => (await getDashboard(month)).previous_pending.map((item) => item.id);
+
+    it("aparecem no mês atual, por vencimento, sem mudar os totais", async () => {
+      db.tables.entries.push(
+        { id: "sem data", ...entry({ reference_month: "2026-01", due_date: null }) },
+        { id: "fevereiro", ...entry({ reference_month: "2026-02", due_date: "2026-02-20" }) },
+        { id: "janeiro", ...entry({ reference_month: "2026-01", due_date: "2026-01-10" }) },
+        { id: "paga", ...entry({ reference_month: "2026-02", status: "paid" }) },
+        { id: "receita", ...entry({ reference_month: "2026-02", kind: "income" }) },
+        { id: "março", ...entry({ reference_month: "2026-03", amount_cents: 500 }) },
+      );
+      expect(await pendingIds("2026-03")).toEqual(["janeiro", "fevereiro", "sem data"]);
+      expect(await getDashboard("2026-03")).toMatchObject({ expense_cents: 500, pending_expense_cents: 500 });
+    });
+
+    it("não aparecem ao abrir outro mês", async () => {
+      db.tables.entries.push({ id: "janeiro", ...entry() });
+      expect(await pendingIds("2026-02")).toEqual([]);
+      expect(await pendingIds("2026-04")).toEqual([]);
     });
   });
 

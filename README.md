@@ -10,14 +10,14 @@ Aplicação web de controle financeiro pessoal para acompanhar receitas, despesa
 
 - Cadastro, login e recuperação de senha
 - Opção para manter a sessão conectada no aparelho
-- Página inicial com saudação pelo nome, saldo do mês e contas vencidas
+- Página inicial com saudação pelo nome, saldo do mês e contas vencidas, inclusive de meses anteriores
 - Receitas e despesas mensais
 - Compras parceladas com criação automática das parcelas futuras
 - Situação de pagamento e recebimento
 - Pagamento em lote das despesas pendentes do mês
 - Categorias personalizadas
 - Lançamentos recorrentes
-- Relatórios por período, média mensal e maiores despesas
+- Relatórios por período, média dos meses com lançamentos e maiores despesas
 - Exportação de dados em CSV e PDF
 - Alteração de nome, e-mail e senha dentro do aplicativo
 - Exclusão permanente da conta e dos dados

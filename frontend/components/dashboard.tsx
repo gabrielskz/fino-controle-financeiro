@@ -20,7 +20,7 @@ import { Notice } from "@/components/ui/surface";
 import { createCategory, createEntry, createInstallmentEntries, deleteCategory, deleteEntry, getCategories, getDashboard, markMonthExpensesPaid, updateEntry, type DeleteEntryScope } from "@/lib/api";
 import { neutralCategoryColor, suggestCategoryColor, withCurrentPalette } from "@/lib/category-colors";
 import { errorMessage } from "@/lib/errors";
-import { currentMonth } from "@/lib/format";
+import { currentMonth, formatMonth } from "@/lib/format";
 import { fetchUserName, userName } from "@/lib/profile";
 import type { AppView, Category, DashboardData, Entry, EntryKind, EntrySubmission } from "@/lib/types";
 
@@ -43,6 +43,7 @@ export function Dashboard({ user }: { user: User }) {
   const [deleting, setDeleting] = useState<Entry | null>(null);
   const [saving, setSaving] = useState(false);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [savedMonth, setSavedMonth] = useState("");
   const [settlementOpen, setSettlementOpen] = useState(false);
   const [settlingMonth, setSettlingMonth] = useState(false);
   const [settlementError, setSettlementError] = useState("");
@@ -87,8 +88,8 @@ export function Dashboard({ user }: { user: User }) {
     return items;
   }
 
-  function changeMonth(nextMonth: string) { if (nextMonth === month) return; latestMonth.current = nextMonth; setLoading(true); setError(""); setMonth(nextMonth); }
-  function navigate(next: AppView) { setView(next); window.scrollTo(0, 0); }
+  function changeMonth(nextMonth: string) { if (nextMonth === month) return; latestMonth.current = nextMonth; setLoading(true); setError(""); setSavedMonth(""); setMonth(nextMonth); }
+  function navigate(next: AppView) { setSavedMonth(""); setView(next); window.scrollTo(0, 0); }
   function showPending() {
     setSearch("");
     setFilter("pending");
@@ -100,11 +101,14 @@ export function Dashboard({ user }: { user: User }) {
 
   async function saveEntry({ payload, installment_count }: EntrySubmission) {
     setSaving(true);
+    setSavedMonth("");
     try {
       if (editing) await updateEntry(editing.id, payload);
       else if (installment_count > 1) await createInstallmentEntries(payload, installment_count);
       else await createEntry(payload);
       closeForm();
+      // Avisa só quando o lançamento foi para um mês que não está na tela.
+      if (![month, editing?.reference_month].includes(payload.reference_month)) setSavedMonth(payload.reference_month);
       await reloadDashboard();
     } finally { setSaving(false); }
   }
@@ -131,13 +135,14 @@ export function Dashboard({ user }: { user: User }) {
   async function addCategory(name: string, kind: EntryKind, color = suggestCategoryColor(categories, kind)) { const created = await createCategory(name, kind, color); await reloadCategories(); return created; }
   async function removeCategory(category: Category) { await deleteCategory(category.id); await reloadCategories(); }
 
-  const entries = useMemo(() => {
+  const { entries, previous } = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
-    return (data?.entries ?? []).filter((entry) => {
+    const matches = (entry: Entry) => {
       const matchesFilter = filter === "all" || (filter === "pending" ? entry.status === "pending" : entry.kind === filter);
       return matchesFilter && (!term || `${entry.description} ${entry.category}`.toLocaleLowerCase("pt-BR").includes(term));
-    });
-  }, [data?.entries, filter, search]);
+    };
+    return { entries: (data?.entries ?? []).filter(matches), previous: (data?.previous_pending ?? []).filter(matches) };
+  }, [data?.entries, data?.previous_pending, filter, search]);
 
   const colorOf = (kind: EntryKind, name: string) => categories.find((category) => category.kind === kind && category.name === name)?.color ?? neutralCategoryColor;
   const navigation = { user, name, active: view, onNavigate: navigate, onNewEntry: () => openNew("expense"), onCalculator: () => setCalculatorOpen(true) };
@@ -151,9 +156,10 @@ export function Dashboard({ user }: { user: User }) {
       {view === "overview" && <>
         <HomeHero name={name} month={month} data={data} loading={loading} onMonthChange={changeMonth} onAddName={nameRequest === "postponed" ? () => setNameRequest("open") : undefined} onPayAll={() => { setSettlementError(""); setSettlementOpen(true); }} />
         {errorNotice && <div className="mt-4">{errorNotice}</div>}
+        {savedMonth && <div className="mt-4"><Notice tone="success"><span className="flex items-center justify-between gap-3">Lançamento salvo em {formatMonth(savedMonth).toLocaleLowerCase("pt-BR")}.<button type="button" onClick={() => changeMonth(savedMonth)} className="shrink-0 font-semibold underline">Ver mês</button></span></Notice></div>}
         <MonthSummary data={data} loading={loading} onAdd={openNew} onShowPending={showPending} />
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div ref={entriesRef} className="min-w-0 scroll-mt-4"><EntryList entries={entries} hasEntries={Boolean(data?.entries.length)} colorOf={(entry) => colorOf(entry.kind, entry.category)} loading={loading} search={search} filter={filter} onSearch={setSearch} onFilter={setFilter} onAdd={() => openNew("expense")} onEdit={openEdit} onDelete={setDeleting} onToggle={(entry) => void toggleStatus(entry)} /></div>
+          <div ref={entriesRef} className="min-w-0 scroll-mt-4"><EntryList entries={entries} previous={previous} hasEntries={Boolean(data?.entries.length || data?.previous_pending.length)} colorOf={(entry) => colorOf(entry.kind, entry.category)} loading={loading} search={search} filter={filter} onSearch={setSearch} onFilter={setFilter} onAdd={() => openNew("expense")} onEdit={openEdit} onDelete={setDeleting} onToggle={(entry) => void toggleStatus(entry)} /></div>
           <CategoryBreakdown title="Despesas por categoria" totals={data?.categories ?? []} loading={loading} colorOf={(name) => colorOf("expense", name)} />
         </div>
       </>}

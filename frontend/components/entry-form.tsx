@@ -9,8 +9,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, inputClass, KindToggle, Segmented } from "@/components/ui/field";
 import { Notice } from "@/components/ui/surface";
 import { withCurrentCategory } from "@/lib/categories";
+import { otherMonthOf } from "@/lib/entry-month";
 import { errorMessage } from "@/lib/errors";
-import { currencyInput, formatCurrency, parseCurrency } from "@/lib/format";
+import { currencyInput, formatCurrency, formatMonth, parseCurrency } from "@/lib/format";
 import type { Category, Entry, EntryKind, EntrySubmission, EntryStatus } from "@/lib/types";
 
 interface EntryFormProps {
@@ -35,6 +36,10 @@ export function EntryForm({ month, entry, initialKind, initialAmountCents = 0, c
   const category = chosenCategory || availableCategories[0]?.name || "";
   const [status, setStatus] = useState<EntryStatus>(entry?.status ?? (initialKind === "expense" ? "pending" : "received"));
   const [dueDate, setDueDate] = useState(entry?.due_date ?? "");
+  const baseMonth = entry?.reference_month ?? month;
+  // O lançamento de uma recorrência pertence ao mês que ela gerou, então não muda de mês.
+  const otherMonth = entry?.recurrence_id ? null : otherMonthOf(dueDate, baseMonth);
+  const [chosenMonth, setChosenMonth] = useState(otherMonth ? baseMonth : "");
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [installmentEnabled, setInstallmentEnabled] = useState(false);
   const [installmentText, setInstallmentText] = useState("2");
@@ -49,6 +54,11 @@ export function EntryForm({ month, entry, initialKind, initialAmountCents = 0, c
     if (nextKind === "income") setInstallmentEnabled(false);
   }
 
+  function changeDueDate(value: string) {
+    if (value.slice(0, 7) !== dueDate.slice(0, 7)) setChosenMonth("");
+    setDueDate(value);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     const cents = parseCurrency(amount);
@@ -57,9 +67,10 @@ export function EntryForm({ month, entry, initialKind, initialAmountCents = 0, c
     if (!category) return setError("Escolha uma categoria.");
     if (installmentEnabled && !dueDate) return setError("Informe a data da primeira parcela.");
     if (installmentEnabled && (installmentCount < 2 || installmentCount > 120)) return setError("Informe de 2 a 120 parcelas.");
+    if (otherMonth && !chosenMonth) return setError("Escolha em qual mês este lançamento entra.");
     setError("");
     try { await onSave({
-      payload: { description: description.trim(), amount_cents: cents, kind, category, status, due_date: dueDate || null, reference_month: month, notes: notes.trim() || null, recurrence_id: entry?.recurrence_id ?? null },
+      payload: { description: description.trim(), amount_cents: cents, kind, category, status, due_date: dueDate || null, reference_month: otherMonth ? chosenMonth : baseMonth, notes: notes.trim() || null, recurrence_id: entry?.recurrence_id ?? null },
       installment_count: installmentEnabled ? installmentCount : 1,
     }); } catch (caught) { setError(errorMessage(caught, "Não foi possível salvar.")); }
   }
@@ -75,9 +86,13 @@ export function EntryForm({ month, entry, initialKind, initialAmountCents = 0, c
       <Field label="Descrição"><input data-autofocus={initialAmountCents ? "" : undefined} required maxLength={160} value={description} onChange={(event) => setDescription(event.target.value)} placeholder={kind === "expense" ? "Ex.: Mercado" : "Ex.: Salário"} className={inputClass} /></Field>
       <CategoryPicker categories={availableCategories} value={category} onChange={setCategory} onCreate={(name) => onCreateCategory(name, kind)} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={installmentEnabled ? "Data da primeira parcela" : "Data"}><input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={inputClass} /></Field>
+        <Field label={installmentEnabled ? "Data da primeira parcela" : "Data"}><input type="date" value={dueDate} onChange={(event) => changeDueDate(event.target.value)} className={inputClass} /></Field>
         {!installmentEnabled && <div><span className="mb-1.5 block text-sm font-medium">Situação</span><Segmented<EntryStatus> label="Situação" value={status} onChange={setStatus} options={[{ value: "pending", label: "Pendente" }, kind === "expense" ? { value: "paid", label: "Pago" } : { value: "received", label: "Recebido" }]} /></div>}
       </div>
+      {otherMonth && <div className="rounded-xl border border-line p-4">
+        <p className="mb-3 text-sm font-medium">{installmentEnabled ? "Em qual mês entra a primeira parcela?" : "Em qual mês este lançamento entra?"}</p>
+        <Segmented label="Mês do lançamento" value={chosenMonth} onChange={setChosenMonth} options={[baseMonth, otherMonth].sort().map((value) => ({ value, label: formatMonth(value) }))} className="max-sm:[&>button]:px-1 max-sm:[&>button]:text-[13px]" />
+      </div>}
       {kind === "expense" && !entry && <div className="rounded-xl border border-line p-4">
         <label className="flex cursor-pointer items-center gap-3 text-sm font-medium"><input type="checkbox" checked={installmentEnabled} onChange={(event) => setInstallmentEnabled(event.target.checked)} className="h-4 w-4 accent-(--primary)" /> Dividir em parcelas</label>
         {installmentEnabled && <div className="mt-4 flex items-end gap-4"><Field label="Parcelas" className="w-24 shrink-0"><input type="number" inputMode="numeric" min={2} max={120} value={installmentText} onChange={(event) => setInstallmentText(event.target.value)} className={inputClass} /></Field><p className="pb-1 text-sm text-muted"><strong className="block font-semibold text-ink">{installmentCount > 1 ? `${installmentCount}x de cerca de ${formatCurrency(Math.floor(parseCurrency(amount) / installmentCount))}` : "De 2 a 120 parcelas"}</strong>Uma parcela em cada mês</p></div>}

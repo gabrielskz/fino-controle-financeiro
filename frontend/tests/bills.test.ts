@@ -5,7 +5,7 @@ import type { Entry } from "@/lib/types";
 
 const today = "2026-12-23";
 const bill = (id: string, due_date: string | null, extra: Partial<Entry> = {}) =>
-  ({ id, kind: "expense", status: "pending", amount_cents: 1000, due_date, ...extra }) as Entry;
+  ({ id, kind: "expense", status: "pending", amount_cents: 1000, due_date, reference_month: "2026-12", ...extra }) as Entry;
 
 describe("billsStatus", () => {
   it("soma só as despesas pendentes já vencidas", () => {
@@ -18,6 +18,12 @@ describe("billsStatus", () => {
       bill("sem data", null),
     ];
     expect(billsStatus(entries, today)).toEqual({ state: "overdue", count: 2, amount_cents: 1250 });
+  });
+
+  it("sem vencimento, atrasa só quando o mês dela termina", () => {
+    const previous = bill("novembro", null, { reference_month: "2026-11" });
+    const current = bill("dezembro", null, { reference_month: "2026-12" });
+    expect(billsStatus([previous, current], today)).toEqual({ state: "overdue", count: 1, amount_cents: 1000 });
   });
 
   it("sem vencidas, mostra a próxima e deixa as sem data por último", () => {

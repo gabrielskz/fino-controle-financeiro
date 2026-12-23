@@ -11,7 +11,7 @@ import { Card, KindAmount, Notice, PageHeader } from "@/components/ui/surface";
 import { getReportEntries } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { currentMonth, formatCurrency, formatDate, shiftMonth } from "@/lib/format";
-import { buildCsv, inclusiveMonthCount, installmentLabel, saveReportPdf } from "@/lib/report";
+import { averageMonthlyExpense, buildCsv, installmentLabel, saveReportPdf } from "@/lib/report";
 import type { Entry, MonthlyReport } from "@/lib/types";
 
 export function ReportsView({ colorOf }: { colorOf: (category: string) => string }) {
@@ -44,8 +44,7 @@ export function ReportsView({ colorOf }: { colorOf: (category: string) => string
 
   const income = entries.filter((item) => item.kind === "income").reduce((sum, item) => sum + item.amount_cents, 0);
   const expense = entries.filter((item) => item.kind === "expense").reduce((sum, item) => sum + item.amount_cents, 0);
-  const monthCount = inclusiveMonthCount(fromMonth, toMonth);
-  const monthlyAverage = Math.round(expense / monthCount);
+  const monthlyAverage = averageMonthlyExpense(reports);
   const categories = useMemo(() => {
     const totals = new Map<string, number>();
     entries.filter((item) => item.kind === "expense").forEach((item) => totals.set(item.category, (totals.get(item.category) ?? 0) + item.amount_cents));

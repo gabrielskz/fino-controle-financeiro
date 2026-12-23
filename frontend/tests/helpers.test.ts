@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { withCurrentCategory } from "@/lib/categories";
 import { errorMessage } from "@/lib/errors";
-import { buildCsv, inclusiveMonthCount } from "@/lib/report";
-import type { Category, Entry } from "@/lib/types";
+import { otherMonthOf } from "@/lib/entry-month";
+import { averageMonthlyExpense, buildCsv } from "@/lib/report";
+import type { Category, Entry, MonthlyReport } from "@/lib/types";
 
 const entry = {
   reference_month: "2026-01", due_date: "2026-01-10", kind: "expense", description: "Mercado",
@@ -24,9 +25,18 @@ describe("buildCsv", () => {
   });
 });
 
-it("inclusiveMonthCount conta os dois extremos", () => {
-  expect(inclusiveMonthCount("2025-11", "2026-02")).toBe(4);
-  expect(inclusiveMonthCount("2026-01", "2026-01")).toBe(1);
+it("averageMonthlyExpense divide só pelos meses com lançamentos", () => {
+  const month = (value: string, expense_cents: number) => ({ month: value, expense_cents }) as MonthlyReport;
+  expect(averageMonthlyExpense([month("2026-11", 158730), month("2026-12", 212725)])).toBe(185728);
+  expect(averageMonthlyExpense([month("2026-11", 1000), month("2026-12", 0)])).toBe(500);
+  expect(averageMonthlyExpense([])).toBe(0);
+});
+
+it("otherMonthOf só aponta outro mês quando a data está fora do mês do lançamento", () => {
+  expect(otherMonthOf("2027-01-10", "2026-12")).toBe("2027-01");
+  expect(otherMonthOf("2026-12-10", "2026-12")).toBeNull();
+  expect(otherMonthOf("", "2026-12")).toBeNull();
+  expect(otherMonthOf("0002-01-10", "2026-12")).toBeNull();
 });
 
 describe("errorMessage", () => {
