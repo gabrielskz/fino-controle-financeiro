@@ -9,6 +9,11 @@ type Result = { data: unknown; error: DbError | null };
 
 export class FakeSupabase {
   tables: Record<TableName, Row[]> = { entries: [], recurrences: [], recurrence_exceptions: [] };
+  /** Limite de linhas por consulta, como no Supabase. */
+  maxRows = 1000;
+  /** Executado uma vez, logo antes da próxima gravação, para simular outra aba. */
+  beforeInsert: (() => void) | null = null;
+  requests = 0;
   private nextId = 1;
 
   from(table: TableName) {
@@ -56,6 +61,7 @@ class Query implements PromiseLike<Result> {
   private conflictKeys: string[] = [];
   private filters: Array<(row: Row) => boolean> = [];
   private sorts: Array<{ column: string; ascending: boolean }> = [];
+  private window: [number, number] | null = null;
   private mode: "many" | "single" | "maybeSingle" = "many";
 
   constructor(private db: FakeSupabase, private table: TableName) {}
@@ -74,6 +80,8 @@ class Query implements PromiseLike<Result> {
   in(column: string, values: unknown[]) { return this.where((row) => values.includes(row[column])); }
   gte(column: string, value: string) { return this.where((row) => compare(row, column, value, (order) => order >= 0)); }
   lte(column: string, value: string) { return this.where((row) => compare(row, column, value, (order) => order <= 0)); }
+  gt(column: string, value: string) { return this.where((row) => compare(row, column, value, (order) => order > 0)); }
+  lt(column: string, value: string) { return this.where((row) => compare(row, column, value, (order) => order < 0)); }
   or(expression: string) {
     const options = expression.split(",").map((part) => {
       const [column, operator, value] = part.split(".");
@@ -88,6 +96,7 @@ class Query implements PromiseLike<Result> {
     this.sorts.push({ column, ascending: options.ascending ?? true });
     return this;
   }
+  range(from: number, to: number) { this.window = [from, to]; return this; }
   single() { this.mode = "single"; return this; }
   maybeSingle() { this.mode = "maybeSingle"; return this; }
 
@@ -111,6 +120,12 @@ class Query implements PromiseLike<Result> {
 
   private run(): Result {
     const { db, table } = this;
+    db.requests += 1;
+    if (this.action === "insert" && db.beforeInsert) {
+      const interfere = db.beforeInsert;
+      db.beforeInsert = null;
+      interfere();
+    }
     const rows = db.tables[table];
     const matching = rows.filter((row) => this.filters.every((filter) => filter(row)));
 
@@ -152,7 +167,11 @@ class Query implements PromiseLike<Result> {
       }
       return 0;
     });
-    if (this.mode === "many") return { data: structuredClone(sorted), error: null };
+    if (this.mode === "many") {
+      const [from, to] = this.window ?? [0, Infinity];
+      const page = sorted.slice(from, Math.min(to + 1, from + this.db.maxRows));
+      return { data: structuredClone(page), error: null };
+    }
     if (sorted.length > 1 || (this.mode === "single" && sorted.length === 0)) {
       return { data: null, error: { code: "PGRST116", message: "Era esperada uma única linha" } };
     }

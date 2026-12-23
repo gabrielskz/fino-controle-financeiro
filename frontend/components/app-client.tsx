@@ -17,9 +17,10 @@ export function AppClient() {
     const supabase = createClient();
     void supabase.auth.getSession().then(({ data }) => {
       setUser(data.session?.user ?? null);
-      setLoading(false);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    }).catch(() => setUser(null)).finally(() => setLoading(false));
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // O link de recuperação pode abrir a página inicial se o endereço de retorno não estiver liberado no Supabase.
+      if (event === "PASSWORD_RECOVERY") { window.location.replace("/auth/update-password"); return; }
       setUser(session?.user ?? null);
       setLoading(false);
     });
@@ -27,9 +28,9 @@ export function AppClient() {
   }, [configured]);
 
   if (!configured) {
-    return <main className="flex min-h-screen items-center justify-center bg-[#f3f3ee] p-5"><div className="max-w-lg rounded-[28px] border border-[#dedfd8] bg-white p-8 panel-shadow"><h1 className="text-2xl font-semibold">Conecte o Supabase</h1><p className="mt-3 leading-relaxed text-[#6c746f]">Crie o arquivo <code>.env.local</code> dentro de <code>frontend</code> usando o modelo <code>.env.local.example</code>. O README explica onde encontrar as duas chaves.</p></div></main>;
+    return <main className="flex min-h-dvh items-center justify-center p-5"><div className="max-w-lg rounded-2xl border border-line bg-surface p-8"><h1 className="text-xl font-semibold tracking-tight">Conecte o Supabase</h1><p className="mt-3 leading-relaxed text-muted">Crie o arquivo <code>.env.local</code> dentro de <code>frontend</code> usando o modelo <code>.env.local.example</code>. O README explica onde encontrar as duas chaves.</p></div></main>;
   }
-  if (loading) return <main className="flex min-h-screen items-center justify-center bg-[#f3f3ee]"><div className="h-9 w-9 animate-spin rounded-full border-4 border-[#d8ff65] border-t-[#17231d]" /></main>;
+  if (loading) return <main className="flex min-h-dvh items-center justify-center"><div role="status" aria-label="Carregando" className="h-8 w-8 animate-spin rounded-full border-3 border-line-strong border-t-ink" /></main>;
   if (!user) return <AuthScreen />;
   return <Dashboard user={user} />;
 }

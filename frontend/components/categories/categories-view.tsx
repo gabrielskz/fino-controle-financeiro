@@ -1,11 +1,25 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Plus, Tags, Trash2 } from "lucide-react";
+import { Check, Plus, Trash2 } from "lucide-react";
 
+import { Button, IconButton } from "@/components/ui/button";
+import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
+import { Field, inputClass, KindToggle } from "@/components/ui/field";
+import { Card, Notice, PageHeader } from "@/components/ui/surface";
+import { errorMessage } from "@/lib/errors";
 import type { Category, EntryKind } from "@/lib/types";
 
-const colors = ["#d8ff65", "#8fd3b6", "#f2bd70", "#9cb8e7", "#e9a5a0", "#c5a8de", "#91c7c4", "#b7bbb4"];
+const colors = [
+  { value: "#d8ff65", name: "Limão" },
+  { value: "#8fd3b6", name: "Verde" },
+  { value: "#f2bd70", name: "Laranja" },
+  { value: "#9cb8e7", name: "Azul" },
+  { value: "#e9a5a0", name: "Rosa" },
+  { value: "#c5a8de", name: "Lilás" },
+  { value: "#91c7c4", name: "Turquesa" },
+  { value: "#b7bbb4", name: "Cinza" },
+];
 
 interface CategoriesViewProps {
   categories: Category[];
@@ -14,9 +28,31 @@ interface CategoriesViewProps {
 }
 
 export function CategoriesView({ categories, onCreate, onDelete }: CategoriesViewProps) {
+  const [formOpen, setFormOpen] = useState(false);
+  const [deleting, setDeleting] = useState<Category | null>(null);
+
+  return <>
+    <PageHeader title="Categorias"><Button onClick={() => setFormOpen(true)} className="max-sm:w-full"><Plus size={18} /> Nova categoria</Button></PageHeader>
+    <div className="grid items-start gap-6 md:grid-cols-2">
+      <CategoryGroup title="Despesas" kind="expense" categories={categories} onDelete={setDeleting} />
+      <CategoryGroup title="Receitas" kind="income" categories={categories} onDelete={setDeleting} />
+    </div>
+    {formOpen && <CategoryForm onClose={() => setFormOpen(false)} onCreate={onCreate} />}
+    {deleting && <ConfirmDialog title={`Excluir a categoria "${deleting.name}"?`} description="Os lançamentos que já usam esta categoria não serão apagados." confirmLabel="Excluir" onConfirm={() => onDelete(deleting)} onClose={() => setDeleting(null)} />}
+  </>;
+}
+
+function CategoryGroup({ title, kind, categories, onDelete }: { title: string; kind: EntryKind; categories: Category[]; onDelete: (category: Category) => void }) {
+  const filtered = categories.filter((category) => category.kind === kind);
+  return <Card title={title} action={<span className="text-sm tabular-nums text-muted">{filtered.length}</span>}>
+    {filtered.length ? <ul className="mt-3 divide-y divide-line border-t border-line">{filtered.map((category) => <li key={category.id} className="flex items-center gap-3 py-1.5 pl-5 pr-3"><i className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: category.color }} /><span className="min-w-0 flex-1 truncate text-sm font-medium">{category.name}</span><IconButton label={`Excluir ${category.name}`} tone="danger" onClick={() => onDelete(category)}><Trash2 size={16} /></IconButton></li>)}</ul> : <p className="px-5 pb-6 pt-3 text-sm text-muted">Nenhuma categoria deste tipo.</p>}
+  </Card>;
+}
+
+function CategoryForm({ onClose, onCreate }: { onClose: () => void; onCreate: CategoriesViewProps["onCreate"] }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<EntryKind>("expense");
-  const [color, setColor] = useState(colors[0]);
+  const [color, setColor] = useState(colors[0].value);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -27,39 +63,19 @@ export function CategoriesView({ categories, onCreate, onDelete }: CategoriesVie
     setError("");
     try {
       await onCreate(name, kind, color);
-      setName("");
+      onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Não foi possível criar a categoria.");
-    } finally {
+      setError(errorMessage(caught, "Não foi possível criar a categoria."));
       setSaving(false);
     }
   }
 
-  return (
-    <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
-      <form onSubmit={submit} className="h-fit rounded-[24px] border border-[#dedfd8] bg-[#fbfbf8] p-6 panel-shadow">
-        <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#17231d] text-[#d8ff65]"><Plus size={21} /></div>
-        <h2 className="text-xl font-semibold tracking-[-0.03em]">Nova categoria</h2>
-        <p className="mt-1 text-sm text-[#7b827d]">Crie opções próprias para receitas ou despesas.</p>
-        <div className="mt-6 space-y-4">
-          <label className="block"><span className="mb-2 block text-sm font-semibold">Nome</span><input required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex.: Viagens" className="w-full rounded-2xl border border-[#d8dad3] bg-white px-4 py-3.5 outline-none focus:border-[#5a715f] focus:ring-4 focus:ring-[#d8ff65]/25" /></label>
-          <div><span className="mb-2 block text-sm font-semibold">Tipo</span><div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#edeee8] p-1.5"><button type="button" onClick={() => setKind("expense")} className={`rounded-xl px-3 py-2.5 text-sm font-bold ${kind === "expense" ? "bg-white shadow-sm" : "text-[#747c77]"}`}>Despesa</button><button type="button" onClick={() => setKind("income")} className={`rounded-xl px-3 py-2.5 text-sm font-bold ${kind === "income" ? "bg-white shadow-sm" : "text-[#747c77]"}`}>Receita</button></div></div>
-          <div><span className="mb-2 block text-sm font-semibold">Cor</span><div className="flex flex-wrap gap-2">{colors.map((item) => <button type="button" key={item} onClick={() => setColor(item)} aria-label={`Escolher cor ${item}`} className={`h-9 w-9 rounded-full transition ${color === item ? "scale-110 ring-2 ring-[#17231d] ring-offset-2" : "hover:scale-105"}`} style={{ backgroundColor: item }} />)}</div></div>
-          {error && <p className="rounded-xl bg-[#fff0ed] px-4 py-3 text-sm text-[#a43f35]">{error}</p>}
-          <button disabled={saving} className="w-full rounded-2xl bg-[#17231d] px-5 py-3.5 text-sm font-bold text-white disabled:opacity-60">{saving ? "Criando..." : "Criar categoria"}</button>
-        </div>
-      </form>
-
-      <div className="grid gap-5 md:grid-cols-2">
-        <CategoryGroup title="Despesas" kind="expense" categories={categories} onDelete={onDelete} />
-        <CategoryGroup title="Receitas" kind="income" categories={categories} onDelete={onDelete} />
-      </div>
-    </div>
-  );
+  return <Dialog size="sm" title="Nova categoria" busy={saving} onClose={onClose} footer={<><Button variant="secondary" onClick={onClose} disabled={saving}>Cancelar</Button><Button type="submit" form="category-form" disabled={saving}>{saving ? "Criando..." : "Criar"}</Button></>}>
+    <form id="category-form" onSubmit={submit} className="space-y-4">
+      <KindToggle value={kind} onChange={setKind} />
+      <Field label="Nome"><input data-autofocus="" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex.: Viagens" className={inputClass} /></Field>
+      <div><span className="mb-1.5 block text-sm font-medium">Cor</span><div role="group" aria-label="Cor" className="flex flex-wrap gap-2">{colors.map((item) => <button type="button" key={item.value} onClick={() => setColor(item.value)} aria-label={item.name} aria-pressed={color === item.value} title={item.name} className="flex h-9 w-9 items-center justify-center rounded-full text-[#14201a]" style={{ backgroundColor: item.value }}>{color === item.value && <Check size={18} strokeWidth={3} />}</button>)}</div></div>
+      {error && <Notice tone="error">{error}</Notice>}
+    </form>
+  </Dialog>;
 }
-
-function CategoryGroup({ title, kind, categories, onDelete }: { title: string; kind: EntryKind; categories: Category[]; onDelete: (category: Category) => Promise<void> }) {
-  const filtered = categories.filter((category) => category.kind === kind);
-  return <section className="rounded-[24px] border border-[#dedfd8] bg-[#fbfbf8] p-5 panel-shadow sm:p-6"><div className="mb-5 flex items-center justify-between"><div><h2 className="text-lg font-semibold">{title}</h2><p className="mt-1 text-xs text-[#858c87]">{filtered.length} categorias</p></div><Tags size={20} className="text-[#7a837d]" /></div><div className="space-y-2">{filtered.map((category) => <div key={category.id} className="group flex items-center gap-3 rounded-2xl border border-[#e4e5df] bg-white px-4 py-3"><i className="h-3 w-3 rounded-full" style={{ backgroundColor: category.color }} /><span className="min-w-0 flex-1 truncate text-sm font-semibold">{category.name}</span><button onClick={() => void onDelete(category)} className="rounded-lg p-2 text-[#a18a86] opacity-60 transition hover:bg-[#fff0ed] hover:text-[#a43f35] group-hover:opacity-100" aria-label={`Excluir ${category.name}`}><Trash2 size={15} /></button></div>)}</div></section>;
-}
-
