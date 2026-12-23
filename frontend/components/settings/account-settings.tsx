@@ -5,6 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import { KeyRound, Mail, ShieldAlert, Trash2 } from "lucide-react";
 
 import { deleteOwnAccount } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/client";
 
 export function AccountSettings({ user }: { user: User }) {
@@ -97,8 +98,4 @@ export function AccountSettings({ user }: { user: User }) {
       <div className="mt-5 flex flex-col gap-3 sm:flex-row"><input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder="Digite EXCLUIR" className="rounded-xl border border-[#e2c5c0] bg-white px-4 py-3 text-sm outline-none sm:max-w-xs" /><button type="button" onClick={() => void removeAccount()} disabled={deleteConfirmation !== "EXCLUIR" || saving !== null} className="flex items-center justify-center gap-2 rounded-xl bg-[#a94c40] px-5 py-3 text-sm font-bold text-white disabled:opacity-40"><Trash2 size={17} /> {saving === "delete" ? "Excluindo..." : "Excluir minha conta"}</button></div>
     </section>
   </div>;
-}
-
-function errorMessage(caught: unknown) {
-  return caught instanceof Error ? caught.message : "Não foi possível concluir a operação.";
 }

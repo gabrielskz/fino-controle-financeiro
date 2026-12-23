@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { Plus, Tags, Trash2 } from "lucide-react";
 
+import { errorMessage } from "@/lib/errors";
 import type { Category, EntryKind } from "@/lib/types";
 
 const colors = ["#d8ff65", "#8fd3b6", "#f2bd70", "#9cb8e7", "#e9a5a0", "#c5a8de", "#91c7c4", "#b7bbb4"];
@@ -29,7 +30,7 @@ export function CategoriesView({ categories, onCreate, onDelete }: CategoriesVie
       await onCreate(name, kind, color);
       setName("");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Não foi possível criar a categoria.");
+      setError(errorMessage(caught, "Não foi possível criar a categoria."));
     } finally {
       setSaving(false);
     }

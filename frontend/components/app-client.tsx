@@ -17,9 +17,10 @@ export function AppClient() {
     const supabase = createClient();
     void supabase.auth.getSession().then(({ data }) => {
       setUser(data.session?.user ?? null);
-      setLoading(false);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    }).catch(() => setUser(null)).finally(() => setLoading(false));
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // O link de recuperação pode abrir a página inicial se o endereço de retorno não estiver liberado no Supabase.
+      if (event === "PASSWORD_RECOVERY") { window.location.replace("/auth/update-password"); return; }
       setUser(session?.user ?? null);
       setLoading(false);
     });

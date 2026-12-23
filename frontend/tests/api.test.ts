@@ -257,6 +257,77 @@ describe("updateRecurrence", () => {
   });
 });
 
+describe("período e pausa de recorrências", () => {
+  const months = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"];
+  async function opened(overrides: Partial<RecurrencePayload> = {}) {
+    const { id } = await createRecurrence(recurrence(overrides));
+    await materializeRecurrences("2026-01", "2026-05");
+    return id;
+  }
+
+  it("antecipar o fim remove os pendentes posteriores e mantém os já pagos", async () => {
+    const id = await opened();
+    const april = entries().find((item) => item.reference_month === "2026-04")!;
+    await updateEntry(april.id, { status: "paid" });
+    await updateRecurrence(id, recurrence({ end_month: "2026-02" }), "2026-03");
+    await materializeRecurrences("2026-01", "2026-05");
+    expect(monthsOf(id)).toEqual(["2026-01", "2026-02", "2026-04"]);
+  });
+
+  it("antecipar o fim não afeta outras recorrências, e estender volta a gerar", async () => {
+    const id = await opened({ end_month: "2026-04" });
+    const other = await opened({ description: "Internet" });
+    await updateRecurrence(id, { end_month: "2026-02" }, "2026-01");
+    expect(monthsOf(id)).toEqual(["2026-01", "2026-02"]);
+    expect(monthsOf(other)).toEqual(months);
+    await updateRecurrence(id, { end_month: "2026-03" }, "2026-01");
+    await materializeRecurrences("2026-01", "2026-05");
+    expect(monthsOf(id)).toEqual(["2026-01", "2026-02", "2026-03"]);
+  });
+
+  it("adiar o início remove os pendentes de antes, só do mês informado em diante", async () => {
+    const id = await opened();
+    await updateRecurrence(id, { start_month: "2026-04" }, "2026-02");
+    expect(monthsOf(id)).toEqual(["2026-01", "2026-04", "2026-05"]);
+  });
+
+  it("não cria lançamentos dos meses em que a recorrência ficou pausada", async () => {
+    const { id } = await createRecurrence(recurrence());
+    await updateRecurrence(id, { active: false }, "2026-02");
+    await updateRecurrence(id, { active: true }, "2026-05");
+    await materializeRecurrences("2026-01", "2026-06");
+    expect(monthsOf(id)).toEqual(["2026-01", "2026-02", "2026-05", "2026-06"]);
+  });
+});
+
+describe("leitura e gravação em lote", () => {
+  it("lê todos os lançamentos quando passam do limite de linhas do banco", async () => {
+    db.tables.entries = Array.from({ length: 2300 }, (_, index) => ({ ...entry(), id: `e${index}` }));
+    const report = await getReportEntries("2026-01", "2026-12");
+    expect(new Set(report.map((item) => item.id)).size).toBe(2300);
+  });
+
+  it("o relatório não faz consultas por mês", async () => {
+    await createRecurrence(recurrence());
+    db.requests = 0;
+    expect(await getReportEntries("2026-01", "2030-12")).toHaveLength(60);
+    expect(db.requests).toBeLessThanOrEqual(5);
+  });
+
+  it("grava o que falta quando outra aba cria parte dos lançamentos ao mesmo tempo", async () => {
+    const { id } = await createRecurrence(recurrence());
+    await createRecurrence(recurrence({ description: "Internet" }));
+    db.beforeInsert = () => { db.tables.entries.push({ id: "outra-aba", ...entry({ recurrence_id: id }) }); };
+    await materializeRecurrences("2026-01");
+    expect(entries()).toHaveLength(2);
+  });
+
+  it("recusa parcelas de zero centavos com mensagem clara", async () => {
+    await expect(createInstallmentEntries(entry({ amount_cents: 5 }), 6)).rejects.toThrow("baixo demais");
+    expect(entries()).toHaveLength(0);
+  });
+});
+
 describe("totais", () => {
   it("getDashboard soma receitas, despesas, pendências e categorias, com as recorrências", async () => {
     await createRecurrence(recurrence()); // despesa pendente de 150000 em Moradia

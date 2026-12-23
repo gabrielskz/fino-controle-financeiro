@@ -3,19 +3,10 @@
 import { FormEvent, useState } from "react";
 import { ArrowLeft, CircleDollarSign, KeyRound, Mail } from "lucide-react";
 
+import { errorMessage } from "@/lib/errors";
 import { createClient, setAuthPersistence } from "@/lib/supabase/client";
 
 type AuthMode = "login" | "signup" | "forgot";
-
-function friendlyError(message: string): string {
-  if (message.includes("Invalid login credentials")) return "E-mail ou senha incorretos.";
-  if (message.toLowerCase().includes("email rate limit exceeded")) {
-    return "O limite temporário de e-mails do Supabase foi atingido. Desative a confirmação de e-mail no Supabase ou aguarde o limite ser liberado.";
-  }
-  if (message.includes("User already registered")) return "Este e-mail já possui uma conta.";
-  if (message.includes("Password should be")) return "A senha precisa ter pelo menos 6 caracteres.";
-  return message;
-}
 
 export function AuthScreen() {
   const [mode, setMode] = useState<AuthMode>("login");
@@ -60,7 +51,7 @@ export function AuthScreen() {
         });
         if (signupError) throw signupError;
         if (!data.session) {
-          setMessage("Cadastro criado, mas a confirmação de e-mail ainda está habilitada no Supabase.");
+          setMessage("Cadastro criado. Abra o link que enviamos para o seu e-mail para confirmar a conta.");
         }
         return;
       }
@@ -72,7 +63,7 @@ export function AuthScreen() {
       });
       if (loginError) throw loginError;
     } catch (caught) {
-      setError(friendlyError(caught instanceof Error ? caught.message : "Não foi possível continuar."));
+      setError(errorMessage(caught, "Não foi possível continuar."));
     } finally {
       setLoading(false);
     }

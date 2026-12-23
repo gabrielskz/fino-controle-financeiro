@@ -1,3 +1,5 @@
+import { friendlyMessage } from "@/lib/errors";
+import { shiftMonth } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type {
   Category,
@@ -30,14 +32,25 @@ const defaultCategories: Record<EntryKind, Array<{ name: string; color: string }
   ],
 };
 
-function throwIfError(error: { message: string } | null): void {
-  if (error) throw new Error(error.message);
+const uniqueViolation = "23505";
+const maxMonths = 120;
+const pageSize = 1000;
+
+function throwIfError(error: { message: string; code?: string } | null): void {
+  if (error) throw new Error(friendlyMessage(error));
 }
 
-export async function getCurrentUser() {
-  const { data, error } = await createClient().auth.getUser();
-  throwIfError(error);
-  return data.user;
+/** O Supabase devolve no máximo 1000 linhas por consulta e não avisa quando corta o resultado. */
+async function fetchAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  while (true) {
+    const { data, error } = await page(rows.length, rows.length + pageSize - 1);
+    throwIfError(error);
+    rows.push(...(data ?? []));
+    if ((data?.length ?? 0) < pageSize) return rows;
+  }
 }
 
 export async function ensureDefaultCategories(): Promise<void> {
@@ -52,7 +65,8 @@ export async function ensureDefaultCategories(): Promise<void> {
     defaultCategories[kind].map((category) => ({ ...category, kind })),
   );
   const { error: insertError } = await supabase.from("categories").insert(rows);
-  throwIfError(insertError);
+  // Outra aba pode ter criado as mesmas categorias entre a contagem e a gravação.
+  if (insertError?.code !== uniqueViolation) throwIfError(insertError);
 }
 
 export async function getCategories(): Promise<Category[]> {
@@ -76,7 +90,7 @@ export async function createCategory(
     .insert({ name: name.trim(), kind, color })
     .select()
     .single();
-  if (error?.code === "23505") throw new Error("Essa categoria já existe.");
+  if (error?.code === uniqueViolation) throw new Error("Essa categoria já existe.");
   throwIfError(error);
   return data as Category;
 }
@@ -92,78 +106,98 @@ function dueDateForMonth(month: string, day: number): string {
   return `${month}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
 }
 
-export async function materializeRecurrences(month: string): Promise<void> {
+function monthsBetween(fromMonth: string, toMonth: string): string[] {
+  const months: string[] = [];
+  for (let month = fromMonth; month <= toMonth && months.length < maxMonths; month = shiftMonth(month, 1)) {
+    months.push(month);
+  }
+  return months;
+}
+
+/** Meses do período em que cada recorrência já tem lançamento ou foi excluída, como "id|mês". */
+async function getFilledMonths(ids: string[], fromMonth: string, toMonth: string): Promise<Set<string>> {
   const supabase = createClient();
-  const { data: recurrences, error } = await supabase
+  const [entries, exceptions] = await Promise.all(
+    (["entries", "recurrence_exceptions"] as const).map((table) =>
+      fetchAll((from, to) =>
+        supabase
+          .from(table)
+          .select("recurrence_id, reference_month")
+          .in("recurrence_id", ids)
+          .gte("reference_month", fromMonth)
+          .lte("reference_month", toMonth)
+          .order("id")
+          .range(from, to),
+      ),
+    ),
+  );
+  return new Set([...entries, ...exceptions].map((item) => `${item.recurrence_id}|${item.reference_month}`));
+}
+
+async function insertMissingEntries(
+  recurrences: Recurrence[],
+  fromMonth: string,
+  toMonth: string,
+  retry = true,
+): Promise<void> {
+  const filled = await getFilledMonths(recurrences.map((item) => item.id), fromMonth, toMonth);
+  const missing = monthsBetween(fromMonth, toMonth).flatMap((month) =>
+    recurrences
+      .filter((item) => item.start_month <= month && (!item.end_month || item.end_month >= month))
+      .filter((item) => !filled.has(`${item.id}|${month}`))
+      .map((item) => ({
+        description: item.description,
+        amount_cents: item.amount_cents,
+        kind: item.kind,
+        category: item.category,
+        status: "pending",
+        due_date: dueDateForMonth(month, item.day_of_month),
+        reference_month: month,
+        notes: item.notes,
+        recurrence_id: item.id,
+      })),
+  );
+  if (!missing.length) return;
+
+  const { error } = await createClient().from("entries").insert(missing);
+  if (error?.code === uniqueViolation) {
+    // Outra aba gravou parte destes lançamentos e o banco recusou o lote inteiro: grava só o que ainda falta.
+    if (retry) await insertMissingEntries(recurrences, fromMonth, toMonth, false);
+    return;
+  }
+  throwIfError(error);
+}
+
+/** Cria os lançamentos que faltam das recorrências ativas, de fromMonth a toMonth. */
+export async function materializeRecurrences(fromMonth: string, toMonth = fromMonth): Promise<void> {
+  const { data, error } = await createClient()
     .from("recurrences")
     .select("*")
     .eq("active", true)
-    .lte("start_month", month)
-    .or(`end_month.is.null,end_month.gte.${month}`);
+    .lte("start_month", toMonth)
+    .or(`end_month.is.null,end_month.gte.${fromMonth}`);
   throwIfError(error);
-  if (!recurrences?.length) return;
-
-  const ids = recurrences.map((item) => item.id);
-  const { data: existing, error: existingError } = await supabase
-    .from("entries")
-    .select("recurrence_id")
-    .eq("reference_month", month)
-    .in("recurrence_id", ids);
-  throwIfError(existingError);
-  const generated = new Set((existing ?? []).map((item) => item.recurrence_id));
-
-  const { data: exceptions, error: exceptionsError } = await supabase
-    .from("recurrence_exceptions")
-    .select("recurrence_id")
-    .eq("reference_month", month)
-    .in("recurrence_id", ids);
-  throwIfError(exceptionsError);
-  const skipped = new Set((exceptions ?? []).map((item) => item.recurrence_id));
-
-  const missing = (recurrences as Recurrence[])
-    .filter((item) => !generated.has(item.id) && !skipped.has(item.id))
-    .map((item) => ({
-      description: item.description,
-      amount_cents: item.amount_cents,
-      kind: item.kind,
-      category: item.category,
-      status: "pending",
-      due_date: dueDateForMonth(month, item.day_of_month),
-      reference_month: month,
-      notes: item.notes,
-      recurrence_id: item.id,
-    }));
-
-  if (missing.length) {
-    const { error: insertError } = await supabase.from("entries").insert(missing);
-    if (insertError?.code !== "23505") throwIfError(insertError);
-  }
+  if (data?.length) await insertMissingEntries(data as Recurrence[], fromMonth, toMonth);
 }
 
 export async function getEntries(fromMonth: string, toMonth = fromMonth): Promise<Entry[]> {
-  const { data, error } = await createClient()
-    .from("entries")
-    .select("*")
-    .gte("reference_month", fromMonth)
-    .lte("reference_month", toMonth)
-    .order("due_date", { ascending: true, nullsFirst: false })
-    .order("created_at", { ascending: false });
-  throwIfError(error);
-  return (data ?? []) as Entry[];
+  const supabase = createClient();
+  const rows = await fetchAll((from, to) =>
+    supabase
+      .from("entries")
+      .select("*")
+      .gte("reference_month", fromMonth)
+      .lte("reference_month", toMonth)
+      .order("due_date", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
+  return rows as Entry[];
 }
 
 export async function getReportEntries(fromMonth: string, toMonth: string): Promise<Entry[]> {
-  const [startYear, startMonth] = fromMonth.split("-").map(Number);
-  const [endYear, endMonth] = toMonth.split("-").map(Number);
-  const cursor = new Date(startYear, startMonth - 1, 1);
-  const end = new Date(endYear, endMonth - 1, 1);
-  let processed = 0;
-  while (cursor <= end && processed < 120) {
-    const month = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
-    await materializeRecurrences(month);
-    cursor.setMonth(cursor.getMonth() + 1);
-    processed += 1;
-  }
+  await materializeRecurrences(fromMonth, toMonth);
   return getEntries(fromMonth, toMonth);
 }
 
@@ -198,22 +232,19 @@ export async function createEntry(payload: EntryPayload): Promise<Entry> {
   return data as Entry;
 }
 
-function shiftEntryMonth(month: string, amount: number): string {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const date = new Date(year, monthNumber - 1 + amount, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-}
-
 function shiftDueDate(dueDate: string | null, amount: number): string | null {
   if (!dueDate) return null;
   const day = Number(dueDate.slice(8, 10));
-  return dueDateForMonth(shiftEntryMonth(dueDate.slice(0, 7), amount), day);
+  return dueDateForMonth(shiftMonth(dueDate.slice(0, 7), amount), day);
 }
 
 export async function createInstallmentEntries(
   payload: EntryPayload,
   installmentCount: number,
 ): Promise<Entry[]> {
+  if (payload.amount_cents < installmentCount) {
+    throw new Error("O valor total é baixo demais para essa quantidade de parcelas.");
+  }
   const groupId = crypto.randomUUID();
   const baseAmount = Math.floor(payload.amount_cents / installmentCount);
   const remainder = payload.amount_cents % installmentCount;
@@ -221,7 +252,7 @@ export async function createInstallmentEntries(
     ...payload,
     amount_cents: baseAmount + (index < remainder ? 1 : 0),
     status: "pending",
-    reference_month: shiftEntryMonth(payload.reference_month, index),
+    reference_month: shiftMonth(payload.reference_month, index),
     due_date: shiftDueDate(payload.due_date, index),
     installment_group_id: groupId,
     installment_number: index + 1,
@@ -243,7 +274,7 @@ async function stopRecurrenceFromMonth(recurrenceId: string, month: string): Pro
 
   const { data: recurrence, error: recurrenceError } = await supabase
     .from("recurrences")
-    .select("start_month")
+    .select("start_month, end_month")
     .eq("id", recurrenceId)
     .maybeSingle();
   throwIfError(recurrenceError);
@@ -270,9 +301,11 @@ async function stopRecurrenceFromMonth(recurrenceId: string, month: string): Pro
     .gte("reference_month", month);
   throwIfError(exceptionsError);
 
+  const previousMonth = shiftMonth(month, -1);
+  const endMonth = recurrence.end_month && recurrence.end_month < previousMonth ? recurrence.end_month : previousMonth;
   const { error: updateError } = await supabase
     .from("recurrences")
-    .update({ end_month: shiftEntryMonth(month, -1), active: false })
+    .update({ end_month: endMonth, active: false })
     .eq("id", recurrenceId);
   throwIfError(updateError);
 }
@@ -416,21 +449,77 @@ async function updatePendingRecurrenceEntries(
   results.forEach((result) => throwIfError(result.error));
 }
 
+/** Remove os lançamentos pendentes que ficaram fora do período quando o fim é antecipado ou o início, adiado. */
+async function deletePendingOutsidePeriod(previous: Recurrence, next: Recurrence, fromMonth: string): Promise<void> {
+  const supabase = createClient();
+  if (next.end_month && (!previous.end_month || next.end_month < previous.end_month)) {
+    const { error } = await supabase
+      .from("entries")
+      .delete()
+      .eq("recurrence_id", previous.id)
+      .eq("status", "pending")
+      .gt("reference_month", next.end_month);
+    throwIfError(error);
+  }
+  if (next.start_month > previous.start_month) {
+    const { error } = await supabase
+      .from("entries")
+      .delete()
+      .eq("recurrence_id", previous.id)
+      .eq("status", "pending")
+      .gte("reference_month", fromMonth)
+      .lt("reference_month", next.start_month);
+    throwIfError(error);
+  }
+}
+
+/**
+ * Os meses em pausa não devem ganhar lançamentos depois da reativação. Ao pausar, o que era devido até agora
+ * é criado; ao reativar, os meses anteriores que continuam vazios são marcados como exceção.
+ */
+async function settlePastMonths(previous: Recurrence, next: Recurrence, fromMonth: string): Promise<void> {
+  if (previous.active === next.active) return;
+  const limit = shiftMonth(fromMonth, 1 - maxMonths);
+  const firstMonth = previous.start_month > limit ? previous.start_month : limit;
+
+  if (previous.active) {
+    if (firstMonth <= fromMonth) await insertMissingEntries([previous], firstMonth, fromMonth);
+    return;
+  }
+
+  const lastMonth = shiftMonth(fromMonth, -1);
+  if (firstMonth > lastMonth) return;
+  const filled = await getFilledMonths([previous.id], firstMonth, lastMonth);
+  const skipped = monthsBetween(firstMonth, lastMonth)
+    .filter((month) => !filled.has(`${previous.id}|${month}`))
+    .map((month) => ({ recurrence_id: previous.id, reference_month: month }));
+  if (!skipped.length) return;
+  const { error } = await createClient()
+    .from("recurrence_exceptions")
+    .upsert(skipped, { onConflict: "user_id,recurrence_id,reference_month" });
+  throwIfError(error);
+}
+
 export async function updateRecurrence(
   id: string,
   payload: Partial<RecurrencePayload>,
   fromMonth: string,
 ): Promise<Recurrence> {
   const supabase = createClient();
-  const { data: previous, error: previousError } = await supabase
+  const { data: current, error: previousError } = await supabase
     .from("recurrences")
     .select("*")
     .eq("id", id)
     .single();
   throwIfError(previousError);
 
+  const previous = current as Recurrence;
+  const next = { ...previous, ...payload };
+
   // Os lançamentos vêm antes: se algo falhar, salvar de novo ainda encontra a diferença e refaz tudo.
-  await updatePendingRecurrenceEntries(previous as Recurrence, payload, fromMonth);
+  await settlePastMonths(previous, next, fromMonth);
+  await updatePendingRecurrenceEntries(previous, payload, fromMonth);
+  await deletePendingOutsidePeriod(previous, next, fromMonth);
 
   const { data, error } = await supabase.from("recurrences").update(payload).eq("id", id).select().single();
   throwIfError(error);

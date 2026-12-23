@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { ArrowDownLeft, ArrowUpRight, Calculator, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, CircleDollarSign, Clock3, FileChartColumn, LayoutDashboard, LogOut, Menu, Pencil, Plus, Repeat2, Search, Settings, Tags, Trash2, X } from "lucide-react";
 
@@ -11,6 +11,7 @@ import { RecurrencesView } from "@/components/recurrences/recurrences-view";
 import { ReportsView } from "@/components/reports/reports-view";
 import { AccountSettings } from "@/components/settings/account-settings";
 import { createCategory, createEntry, createInstallmentEntries, deleteCategory, deleteEntry, getCategories, getDashboard, markMonthExpensesPaid, updateEntry, type DeleteEntryScope } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
 import { currentMonth, formatCurrency, formatDate, formatMonth, shiftMonth } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type { AppView, Category, DashboardData, Entry, EntryKind, EntrySubmission } from "@/lib/types";
@@ -43,6 +44,9 @@ export function Dashboard({ user }: { user: User }) {
   const [settlementOpen, setSettlementOpen] = useState(false);
   const [settlingMonth, setSettlingMonth] = useState(false);
   const [initialAmountCents, setInitialAmountCents] = useState(0);
+  // Só a busca mais recente pode atualizar a tela: trocar de mês durante uma gravação não traz o mês anterior de volta.
+  const latestRequest = useRef(0);
+  const latestMonth = useRef(month);
 
   useEffect(() => {
     let active = true;
@@ -51,14 +55,18 @@ export function Dashboard({ user }: { user: User }) {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    void getDashboard(month).then((dashboard) => { if (active) setData(dashboard); }).catch((caught) => { if (active) setError(errorMessage(caught)); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    const request = ++latestRequest.current;
+    const isLatest = () => request === latestRequest.current;
+    void getDashboard(month).then((dashboard) => { if (isLatest()) setData(dashboard); }).catch((caught) => { if (isLatest()) { setData(null); setError(errorMessage(caught)); } }).finally(() => { if (isLatest()) setLoading(false); });
+    return () => { latestRequest.current += 1; };
   }, [month]);
 
   async function reloadDashboard() {
+    const requestedMonth = latestMonth.current;
+    const request = ++latestRequest.current;
+    const isLatest = () => request === latestRequest.current;
     setLoading(true);
-    try { setData(await getDashboard(month)); } catch (caught) { setError(errorMessage(caught)); } finally { setLoading(false); }
+    try { const dashboard = await getDashboard(requestedMonth); if (isLatest()) setData(dashboard); } catch (caught) { if (isLatest()) setError(errorMessage(caught)); } finally { if (isLatest()) setLoading(false); }
   }
 
   async function reloadCategories() {
@@ -67,12 +75,12 @@ export function Dashboard({ user }: { user: User }) {
     return items;
   }
 
-  function changeMonth(nextMonth: string) { setLoading(true); setError(""); setMonth(nextMonth); }
+  function changeMonth(nextMonth: string) { if (nextMonth === month) return; latestMonth.current = nextMonth; setLoading(true); setError(""); setMonth(nextMonth); }
   function openNew(kind: EntryKind, amountCents = 0) { setEditing(null); setFormKind(kind); setInitialAmountCents(amountCents); setFormOpen(true); }
 
   async function saveEntry({ payload, installment_count }: EntrySubmission) {
     setSaving(true);
-    try { if (editing) await updateEntry(editing.id, payload); else if (installment_count > 1) await createInstallmentEntries(payload, installment_count); else await createEntry(payload); setFormOpen(false); setEditing(null); await reloadDashboard(); } catch (caught) { setError(errorMessage(caught)); } finally { setSaving(false); }
+    try { if (editing) await updateEntry(editing.id, payload); else if (installment_count > 1) await createInstallmentEntries(payload, installment_count); else await createEntry(payload); setFormOpen(false); setEditing(null); await reloadDashboard(); } finally { setSaving(false); }
   }
 
   async function payAllExpenses() {
@@ -214,4 +222,3 @@ function EntryRow({ entry, onEdit, onDelete, onToggle }: { entry: Entry; onEdit:
 }
 function EmptyState({ onAdd }: { onAdd: () => void }) { return <div className="flex min-h-[360px] flex-col items-center justify-center p-6 text-center"><Clock3 size={30} className="text-[#858c87]" /><h3 className="mt-4 font-semibold">Nenhum lançamento por aqui</h3><p className="mt-2 text-sm text-[#858c87]">Adicione a primeira conta ou receita deste mês.</p><button onClick={onAdd} className="mt-5 rounded-full bg-[#17211c] px-5 py-2.5 text-sm font-bold text-white">Adicionar agora</button></div>; }
 function LoadingRows() { return <div className="animate-pulse">{[1, 2, 3, 4].map((item) => <div key={item} className="flex gap-4 border-b border-[#e7e8e2] px-6 py-5"><div className="h-10 w-10 rounded-xl bg-[#e6e7e1]" /><div className="flex-1"><div className="h-3 w-40 rounded bg-[#e2e3dd]" /><div className="mt-2 h-2.5 w-24 rounded bg-[#ecece7]" /></div></div>)}</div>; }
-function errorMessage(caught: unknown) { return caught instanceof Error ? caught.message : "Não foi possível concluir a operação."; }
