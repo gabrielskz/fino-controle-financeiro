@@ -32,6 +32,6 @@ export function AppClient() {
   }
   if (loading) return <main className="flex min-h-dvh items-center justify-center"><div role="status" aria-label="Carregando" className="h-8 w-8 animate-spin rounded-full border-3 border-line-strong border-t-ink" /></main>;
   if (!user) return <AuthScreen />;
-  return <Dashboard user={user} />;
+  return <Dashboard key={user.id} user={user} />;
 }
 

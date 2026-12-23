@@ -14,14 +14,17 @@ interface DialogProps {
   size?: "sm" | "md";
   drawer?: boolean;
   busy?: boolean;
+  /** Sem botão de fechar, Esc ou clique fora: quem usa decide quando fechar. */
+  required?: boolean;
   onClose: () => void;
   children?: ReactNode;
 }
 
 /** Usa o <dialog> do navegador, que já prende o foco, bloqueia o fundo e fecha com Esc. */
-export function Dialog({ title, description, footer, size = "md", drawer = false, busy = false, onClose, children }: DialogProps) {
+export function Dialog({ title, description, footer, size = "md", drawer = false, busy = false, required = false, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const locked = busy || required;
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -39,13 +42,14 @@ export function Dialog({ title, description, footer, size = "md", drawer = false
     ref={ref}
     tabIndex={-1}
     aria-labelledby={titleId}
-    onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (!busy) onClose(); }}
-    onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}
+    closedby={required ? "none" : undefined}
+    onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (!locked) onClose(); }}
+    onMouseDown={(event) => { if (event.target === event.currentTarget && !locked) onClose(); }}
     className={`dialog flex-col overflow-hidden border-line bg-surface p-0 text-ink shadow-pop outline-none open:flex ${shape}`}
   >
     <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-5 sm:px-6">
       <div className="min-w-0"><h2 id={titleId} className="break-words text-lg font-semibold tracking-tight">{title}</h2>{description && <p className="mt-1 text-sm text-muted">{description}</p>}</div>
-      <IconButton label="Fechar" onClick={onClose} disabled={busy} className="-mr-2 -mt-1.5"><X size={18} /></IconButton>
+      {!required && <IconButton label="Fechar" onClick={onClose} disabled={busy} className="-mr-2 -mt-1.5"><X size={18} /></IconButton>}
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1 sm:px-6 sm:pb-6">{children}</div>
     {footer && <div className="flex gap-2 border-t border-line px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:*:flex-1 sm:justify-end sm:px-6">{footer}</div>}
