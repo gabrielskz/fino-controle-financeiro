@@ -10,6 +10,7 @@ Aplicação web de controle financeiro pessoal para acompanhar receitas, despesa
 
 - Cadastro, login e recuperação de senha
 - Opção para manter a sessão conectada no aparelho
+- Página inicial com saudação pelo nome, saldo do mês e contas vencidas
 - Receitas e despesas mensais
 - Compras parceladas com criação automática das parcelas futuras
 - Situação de pagamento e recebimento
@@ -18,7 +19,7 @@ Aplicação web de controle financeiro pessoal para acompanhar receitas, despesa
 - Lançamentos recorrentes
 - Relatórios por período, média mensal e maiores despesas
 - Exportação de dados em CSV e PDF
-- Alteração de e-mail e senha dentro do aplicativo
+- Alteração de nome, e-mail e senha dentro do aplicativo
 - Exclusão permanente da conta e dos dados
 - Calculadora integrada com envio do resultado para um novo lançamento
 - Interface responsiva para computador e celular
@@ -95,6 +96,8 @@ supabase/migrations/003_recurrence_exceptions.sql
 Execute somente os arquivos que ainda não foram aplicados. A migração `003` corrige a exclusão de lançamentos gerados por recorrências. Depois, publique novamente o projeto na Vercel.
 
 ### Autenticação
+
+O nome da pessoa fica nos dados da conta no Supabase Auth (`full_name`), sem tabela própria. Quem ainda não tem nome recebe o pedido ao abrir o aplicativo.
 
 Para cadastro imediato, sem e-mail de confirmação:
 

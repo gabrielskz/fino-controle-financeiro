@@ -3,7 +3,8 @@ import { Check, CircleAlert, Inbox, Pencil, Repeat2, Search, Trash2 } from "luci
 import { Button, IconButton } from "@/components/ui/button";
 import { inputClass, Segmented } from "@/components/ui/field";
 import { Card, EmptyState, KindAmount, KindIcon, LoadingRows } from "@/components/ui/surface";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { isOverdue } from "@/lib/bills";
+import { formatCurrency, formatDate, todayDate } from "@/lib/format";
 import type { Entry, EntryKind } from "@/lib/types";
 
 export type EntryFilter = "all" | EntryKind | "pending";
@@ -50,7 +51,7 @@ export function EntryList({ entries, hasEntries, colorOf, loading, search, filte
 function EntryRow({ entry, color, onEdit, onDelete, onToggle }: { entry: Entry; color: string; onEdit: () => void; onDelete: () => void; onToggle: () => void }) {
   const income = entry.kind === "income";
   const settled = entry.status !== "pending";
-  const overdue = !settled && !income && Boolean(entry.due_date) && entry.due_date! < today();
+  const overdue = isOverdue(entry, todayDate());
   const status = settled ? income ? "Recebido" : "Pago" : overdue ? "Vencida" : income ? "A receber" : "A pagar";
   const toggleLabel = settled ? "Marcar como pendente" : income ? "Marcar como recebido" : "Marcar como pago";
 
@@ -69,9 +70,4 @@ function EntryRow({ entry, color, onEdit, onDelete, onToggle }: { entry: Entry; 
     </button>
     <span className="flex max-sm:hidden"><IconButton label="Editar" onClick={onEdit}><Pencil size={16} /></IconButton><IconButton label="Excluir" tone="danger" onClick={onDelete}><Trash2 size={16} /></IconButton></span>
   </li>;
-}
-
-function today(): string {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }

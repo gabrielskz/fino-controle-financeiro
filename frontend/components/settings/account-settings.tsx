@@ -9,9 +9,11 @@ import { Field, inputClass, PasswordInput } from "@/components/ui/field";
 import { Notice, PageHeader } from "@/components/ui/surface";
 import { deleteOwnAccount } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
+import { cleanName, maxNameLength, saveUserName } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
 
-export function AccountSettings({ user }: { user: User }) {
+export function AccountSettings({ user, name }: { user: User; name: string }) {
+  const [newName, setNewName] = useState(name);
   const [email, setEmail] = useState(user.email ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -19,7 +21,23 @@ export function AccountSettings({ user }: { user: User }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [saving, setSaving] = useState<"email" | "password" | null>(null);
+  const [saving, setSaving] = useState<"name" | "email" | "password" | null>(null);
+
+  async function updateName(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving("name");
+    setMessage("");
+    setError("");
+    try {
+      await saveUserName(newName);
+      setNewName(cleanName(newName));
+      setMessage("Nome atualizado.");
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setSaving(null);
+    }
+  }
 
   async function updateEmail(event: React.FormEvent) {
     event.preventDefault();
@@ -67,6 +85,12 @@ export function AccountSettings({ user }: { user: User }) {
     <PageHeader title="Conta" />
     {(message || error) && <div className="mb-5"><Notice tone={error ? "error" : "success"}>{error || message}</Notice></div>}
     <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
+      <Section title="Nome" description="Aparece na saudação da página inicial.">
+        <form onSubmit={updateName} className="space-y-4">
+          <Field label="Nome e sobrenome"><input autoComplete="name" autoCapitalize="words" maxLength={maxNameLength} value={newName} onChange={(event) => setNewName(event.target.value)} required className={inputClass} /></Field>
+          <Button type="submit" disabled={saving !== null || !cleanName(newName) || cleanName(newName) === name}>{saving === "name" ? "Salvando..." : "Atualizar nome"}</Button>
+        </form>
+      </Section>
       <Section title="E-mail" description="Também é usado para entrar no aplicativo.">
         <form onSubmit={updateEmail} className="space-y-4">
           <Field label="Endereço de e-mail"><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required className={inputClass} /></Field>

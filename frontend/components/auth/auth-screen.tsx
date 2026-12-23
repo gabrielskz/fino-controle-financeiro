@@ -8,12 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Field, inputClass, PasswordInput, Segmented } from "@/components/ui/field";
 import { Logo, Notice } from "@/components/ui/surface";
 import { errorMessage } from "@/lib/errors";
+import { cleanName, maxNameLength } from "@/lib/profile";
 import { createClient, setAuthPersistence } from "@/lib/supabase/client";
 
 type AuthMode = "login" | "signup" | "forgot";
 
 export function AuthScreen() {
   const [mode, setMode] = useState<AuthMode>("login");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -48,10 +50,12 @@ export function AuthScreen() {
       }
 
       if (mode === "signup") {
+        if (!cleanName(name)) throw new Error("Digite o seu nome.");
         if (password !== confirmation) throw new Error("As senhas não são iguais.");
         const { data, error: signupError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
+          options: { data: { full_name: cleanName(name) } },
         });
         if (signupError) throw signupError;
         if (!data.session) {
@@ -90,6 +94,7 @@ export function AuthScreen() {
           : <Segmented<AuthMode> label="Acesso" value={mode} onChange={changeMode} className="mt-6" options={[{ value: "login", label: "Entrar" }, { value: "signup", label: "Criar conta" }]} />}
 
         <form onSubmit={submit} className="mt-6 space-y-4">
+          {mode === "signup" && <Field label="Nome e sobrenome"><input required autoComplete="name" autoCapitalize="words" maxLength={maxNameLength} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex.: Ana Souza" className={inputClass} /></Field>}
           <Field label="E-mail"><input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@exemplo.com" className={inputClass} /></Field>
           {mode !== "forgot" && <Field label="Senha"><PasswordInput required minLength={6} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 6 caracteres" /></Field>}
           {mode === "signup" && <Field label="Confirmar senha"><PasswordInput required minLength={6} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></Field>}

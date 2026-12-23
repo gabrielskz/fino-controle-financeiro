@@ -13,6 +13,7 @@ import type { AppView } from "@/lib/types";
 
 interface NavigationProps {
   user: User;
+  name: string;
   active: AppView;
   onNavigate: (view: AppView) => void;
   onNewEntry: () => void;
@@ -34,7 +35,7 @@ function signOut() {
   void createClient().auth.signOut();
 }
 
-export function Sidebar({ user, active, onNavigate, onNewEntry, onCalculator }: NavigationProps) {
+export function Sidebar({ user, name, active, onNavigate, onNewEntry, onCalculator }: NavigationProps) {
   return <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-surface px-3 py-5 lg:flex">
     <div className="px-3"><Logo /></div>
     <Button onClick={onNewEntry} className="mb-5 mt-6 w-full"><Plus size={18} /> Novo lançamento</Button>
@@ -46,7 +47,7 @@ export function Sidebar({ user, active, onNavigate, onNewEntry, onCalculator }: 
     <div className="mt-auto space-y-1 pt-6">
       <button type="button" onClick={onCalculator} className={rowClass}><Calculator size={18} /> Calculadora</button>
       <ThemeToggle className={rowClass} />
-      <div className="mt-3 border-t border-line pt-3"><p className="truncate px-3 pb-1 text-xs text-muted" title={user.email}>{user.email}</p><button type="button" onClick={signOut} className={rowClass}><LogOut size={18} /> Sair</button></div>
+      <div className="mt-3 border-t border-line pt-3"><div className="px-3 pb-1">{name && <p className="truncate text-sm font-medium" title={name}>{name}</p>}<p className="truncate text-xs text-muted" title={user.email}>{user.email}</p></div><button type="button" onClick={signOut} className={rowClass}><LogOut size={18} /> Sair</button></div>
     </div>
   </aside>;
 }

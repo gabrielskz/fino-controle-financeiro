@@ -7,22 +7,28 @@ import { CalculatorPanel } from "@/components/calculator/calculator-panel";
 import { CategoriesView } from "@/components/categories/categories-view";
 import { EntryForm } from "@/components/entry-form";
 import { MobileNav, Sidebar } from "@/components/layout/navigation";
+import { NameDialog } from "@/components/name-dialog";
 import { CategoryBreakdown } from "@/components/overview/category-breakdown";
 import { DeleteEntryDialog, SettleMonthDialog } from "@/components/overview/entry-dialogs";
 import { EntryList, type EntryFilter } from "@/components/overview/entry-list";
+import { HomeHero } from "@/components/overview/home-hero";
 import { MonthSummary } from "@/components/overview/month-summary";
-import { MonthSwitcher } from "@/components/overview/month-switcher";
 import { RecurrencesView } from "@/components/recurrences/recurrences-view";
 import { ReportsView } from "@/components/reports/reports-view";
 import { AccountSettings } from "@/components/settings/account-settings";
-import { Notice, PageHeader } from "@/components/ui/surface";
+import { Notice } from "@/components/ui/surface";
 import { createCategory, createEntry, createInstallmentEntries, deleteCategory, deleteEntry, getCategories, getDashboard, markMonthExpensesPaid, updateEntry, type DeleteEntryScope } from "@/lib/api";
 import { neutralCategoryColor, suggestCategoryColor, withCurrentPalette } from "@/lib/category-colors";
 import { errorMessage } from "@/lib/errors";
 import { currentMonth } from "@/lib/format";
+import { fetchUserName, userName } from "@/lib/profile";
 import type { AppView, Category, DashboardData, Entry, EntryKind, EntrySubmission } from "@/lib/types";
 
 export function Dashboard({ user }: { user: User }) {
+  const sessionName = userName(user);
+  const [fetchedName, setFetchedName] = useState("");
+  const [nameRequest, setNameRequest] = useState<"none" | "open" | "postponed">("none");
+  const name = sessionName || fetchedName;
   const [view, setView] = useState<AppView>("overview");
   const [month, setMonth] = useState(currentMonth);
   const [data, setData] = useState<DashboardData | null>(null);
@@ -44,6 +50,15 @@ export function Dashboard({ user }: { user: User }) {
   // Só a busca mais recente pode atualizar a tela: trocar de mês durante uma gravação não traz o mês anterior de volta.
   const latestRequest = useRef(0);
   const latestMonth = useRef(month);
+  const entriesRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (sessionName) return;
+    let active = true;
+    // Sem resposta do servidor não dá para saber se falta o nome, então o pedido fica para a próxima abertura.
+    void fetchUserName().then((found) => { if (!active) return; if (found) setFetchedName(found); else setNameRequest("open"); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [sessionName]);
 
   useEffect(() => {
     let active = true;
@@ -74,6 +89,11 @@ export function Dashboard({ user }: { user: User }) {
 
   function changeMonth(nextMonth: string) { if (nextMonth === month) return; latestMonth.current = nextMonth; setLoading(true); setError(""); setMonth(nextMonth); }
   function navigate(next: AppView) { setView(next); window.scrollTo(0, 0); }
+  function showPending() {
+    setSearch("");
+    setFilter("pending");
+    entriesRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
   function openNew(kind: EntryKind, amountCents = 0) { setEditing(null); setFormKind(kind); setInitialAmountCents(amountCents); setFormOpen(true); }
   function openEdit(entry: Entry) { setEditing(entry); setFormKind(entry.kind); setInitialAmountCents(0); setFormOpen(true); }
   function closeForm() { setFormOpen(false); setEditing(null); setInitialAmountCents(0); }
@@ -120,29 +140,33 @@ export function Dashboard({ user }: { user: User }) {
   }, [data?.entries, filter, search]);
 
   const colorOf = (kind: EntryKind, name: string) => categories.find((category) => category.kind === kind && category.name === name)?.color ?? neutralCategoryColor;
-  const navigation = { user, active: view, onNavigate: navigate, onNewEntry: () => openNew("expense"), onCalculator: () => setCalculatorOpen(true) };
+  const navigation = { user, name, active: view, onNavigate: navigate, onNewEntry: () => openNew("expense"), onCalculator: () => setCalculatorOpen(true) };
+
+  const errorNotice = error && <div className="mb-5"><Notice tone="error"><span className="flex items-center justify-between gap-3">{error}<button type="button" onClick={() => setError("")} className="shrink-0 font-semibold underline">Fechar</button></span></Notice></div>;
 
   return <div className="min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
     <Sidebar {...navigation} />
     <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-28 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
-      {error && <div className="mb-5"><Notice tone="error"><span className="flex items-center justify-between gap-3">{error}<button type="button" onClick={() => setError("")} className="shrink-0 font-semibold underline">Fechar</button></span></Notice></div>}
+      {view !== "overview" && errorNotice}
       {view === "overview" && <>
-        <PageHeader title="Visão geral"><MonthSwitcher month={month} onChange={changeMonth} /></PageHeader>
-        <MonthSummary data={data} loading={loading} onAdd={openNew} onPayAll={() => { setSettlementError(""); setSettlementOpen(true); }} />
+        <HomeHero name={name} month={month} data={data} loading={loading} onMonthChange={changeMonth} onAddName={nameRequest === "postponed" ? () => setNameRequest("open") : undefined} onPayAll={() => { setSettlementError(""); setSettlementOpen(true); }} />
+        {errorNotice && <div className="mt-4">{errorNotice}</div>}
+        <MonthSummary data={data} loading={loading} onAdd={openNew} onShowPending={showPending} />
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <EntryList entries={entries} hasEntries={Boolean(data?.entries.length)} colorOf={(entry) => colorOf(entry.kind, entry.category)} loading={loading} search={search} filter={filter} onSearch={setSearch} onFilter={setFilter} onAdd={() => openNew("expense")} onEdit={openEdit} onDelete={setDeleting} onToggle={(entry) => void toggleStatus(entry)} />
+          <div ref={entriesRef} className="min-w-0 scroll-mt-4"><EntryList entries={entries} hasEntries={Boolean(data?.entries.length)} colorOf={(entry) => colorOf(entry.kind, entry.category)} loading={loading} search={search} filter={filter} onSearch={setSearch} onFilter={setFilter} onAdd={() => openNew("expense")} onEdit={openEdit} onDelete={setDeleting} onToggle={(entry) => void toggleStatus(entry)} /></div>
           <CategoryBreakdown title="Despesas por categoria" totals={data?.categories ?? []} loading={loading} colorOf={(name) => colorOf("expense", name)} />
         </div>
       </>}
       {view === "categories" && <CategoriesView categories={categories} onCreate={async (name, kind, color) => { await addCategory(name, kind, color); }} onDelete={removeCategory} />}
       {view === "recurrences" && <RecurrencesView categories={categories} onCreateCategory={addCategory} onChanged={reloadDashboard} />}
       {view === "reports" && <ReportsView colorOf={(name) => colorOf("expense", name)} />}
-      {view === "settings" && <AccountSettings user={user} />}
+      {view === "settings" && <AccountSettings user={user} name={name} />}
     </main>
     <MobileNav {...navigation} />
     {formOpen && <EntryForm month={month} entry={editing} initialKind={formKind} initialAmountCents={initialAmountCents} categories={categories} saving={saving} onClose={closeForm} onSave={saveEntry} onDelete={(entry) => { closeForm(); setDeleting(entry); }} onCreateCategory={addCategory} />}
     <CalculatorPanel open={calculatorOpen} onClose={() => setCalculatorOpen(false)} onCreateEntry={openNew} />
     {deleting && <DeleteEntryDialog entry={deleting} onConfirm={(scope) => removeEntry(deleting, scope)} onClose={() => setDeleting(null)} />}
+    {nameRequest === "open" && <NameDialog onSaved={() => setNameRequest("none")} onPostpone={() => setNameRequest("postponed")} />}
     {settlementOpen && <SettleMonthDialog month={month} data={data} saving={settlingMonth} error={settlementError} onClose={() => setSettlementOpen(false)} onConfirm={() => void payAllExpenses()} />}
   </div>;
 }
